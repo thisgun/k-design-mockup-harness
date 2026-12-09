@@ -1,0 +1,278 @@
+"""check_html.py가 쓰는 한글 타이포·AI 기본값 패턴 정적 검사 모음. 표준 라이브러리만 쓴다.
+
+근거 문서: references/korean-typography.md(값), references/ai-tells.md(패턴 번호).
+모든 검사는 주의(WARN) 등급이다. 코드로 확실히 판정할 수 있는 좁은 형태만 보고, 동적 값(var(), calc(), clamp())은 판정하지 않는다.
+
+각 검사는 Problem 튜플을 돌려준다. 빈 튜플이면 통과다. check_html.py가 등록표(CHECKS)의 제목·근거를 붙여 보고한다.
+"""
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass
+from typing import Callable, Iterable, NamedTuple, Protocol
+
+from check_html_a11y import mask_blocks
+from check_html_css import iter_declarations, line_of, mask_css, parse_css, split_selectors
+
+# ai-tells.md 번호. 메시지와 등록표가 같은 값을 쓴다.
+EYEBROW_ID = "TY-2·KR-4"
+GRADIENT_TEXT_ID = "TY-3"
+EMOJI_ID = "IC-1"
+KEEP_ALL_ID = "KR-2"
+ITALIC_ID = "KR-3"
+LINE_HEIGHT_ID = "KR-5"
+
+TOP_LEVEL = "(규칙 밖)"
+BASE_PX = 16.0
+MIN_INPUT_PX = 16.0
+MIN_BODY_LINE_HEIGHT = 1.5
+MIN_EYEBROW_EM, MIN_EYEBROW_PX = 0.08, 1.0
+EYEBROW_LIMIT = 3
+EMOJI_LIMIT = 3
+SHOWN_VALUE = 50
+
+SIMPLE_SIZE = re.compile(r"^\s*(\d*\.?\d+)\s*(px|rem|em)?\s*(?:!important)?\s*$", re.IGNORECASE)
+UNITLESS = re.compile(r"^\s*(\d*\.?\d+)\s*(?:!important)?\s*$")
+FONT_LINE_HEIGHT = re.compile(r"/\s*(\d*\.?\d+)(?![\w%.(])")
+TRACKING = re.compile(r"^\s*(\d*\.?\d+)\s*(em|rem|px)\s*(?:!important)?\s*$", re.IGNORECASE)
+KEEP_ALL = re.compile(r"^\s*keep-all\b", re.IGNORECASE)
+ITALIC = re.compile(r"^\s*(?:italic|oblique)\b", re.IGNORECASE)
+UPPERCASE = re.compile(r"^\s*uppercase\b", re.IGNORECASE)
+CLIP_TEXT = re.compile(r"(?<![\w-])text(?![\w-])", re.IGNORECASE)
+LANG_ARG = re.compile(r":lang\(\s*([\w-]+)", re.IGNORECASE)
+FORM_CONTROL = re.compile(r"(?<![\w.#:-])(?:input|select|textarea)(?![\w-])", re.IGNORECASE)
+ATTRIBUTE = re.compile(r"\[[^\]]*\]")
+TAG = re.compile(r"<[^>]*>")
+BODY_SELECTORS = frozenset({"body", "html", ":root", "p"})
+CLIP_PROPS = frozenset({"background-clip", "-webkit-background-clip"})
+
+# 이모지로 기본 표시되는 BMP 문자(Emoji_Presentation=Yes)와 보조 평면의 그림 문자 범위.
+# ★(U+2605)·✓(U+2713)·→ 같은 단순 기호는 글자로 기본 표시되므로 세지 않는다(뒤에 U+FE0F가 붙으면 센다).
+_BMP_EMOJI_RANGES = (
+    (0x231A, 0x231B), (0x23E9, 0x23EC), (0x23F0, 0x23F0), (0x23F3, 0x23F3), (0x25FD, 0x25FE), (0x2614, 0x2615),
+    (0x2648, 0x2653), (0x267F, 0x267F), (0x2693, 0x2693), (0x26A1, 0x26A1), (0x26AA, 0x26AB), (0x26BD, 0x26BE),
+    (0x26C4, 0x26C5), (0x26CE, 0x26CE), (0x26D4, 0x26D4), (0x26EA, 0x26EA), (0x26F2, 0x26F3), (0x26F5, 0x26F5),
+    (0x26FA, 0x26FA), (0x26FD, 0x26FD), (0x2705, 0x2705), (0x270A, 0x270B), (0x2728, 0x2728), (0x274C, 0x274C),
+    (0x274E, 0x274E), (0x2753, 0x2755), (0x2757, 0x2757), (0x2795, 0x2797), (0x27B0, 0x27B0), (0x27BF, 0x27BF),
+    (0x2B1B, 0x2B1C), (0x2B50, 0x2B50), (0x2B55, 0x2B55),
+)
+BMP_EMOJI = frozenset(code for low, high in _BMP_EMOJI_RANGES for code in range(low, high + 1))
+EMOJI_RANGES = (
+    (0x1F004, 0x1F004), (0x1F0CF, 0x1F0CF), (0x1F18E, 0x1F19A), (0x1F200, 0x1F251), (0x1F300, 0x1F64F),
+    (0x1F680, 0x1F6FF), (0x1F7E0, 0x1F7FF), (0x1F900, 0x1F9FF), (0x1FA70, 0x1FAFF),
+)
+SKIN_TONES = (0x1F3FB, 0x1F3FF)
+REGIONAL = (0x1F1E6, 0x1F1FF)
+ZWJ, VS16, KEYCAP = "‍", "️", "⃣"
+
+
+class StyleLike(Protocol):
+    text: str
+    line: int
+
+
+class Problem(NamedTuple):
+    key: str
+    message: str
+    details: tuple = ()
+
+
+@dataclass(frozen=True)
+class CssDecl:
+    line: int
+    selector: str
+    prop: str
+    value: str
+    in_token: bool
+
+    def describe(self) -> str:
+        return f"{self.line}행 {self.selector[:SHOWN_VALUE]} → {self.value.strip()[:SHOWN_VALUE]}"
+
+
+# ── 공용 해석 ──
+
+def collect_declarations(styles: Iterable[StyleLike]) -> tuple:
+    """<style> 블록들의 모든 선언을 (줄, 선택자, 속성, 값, 토큰 블록 안인가)로 모은다. 주석·문자열은 가린 뒤 읽는다."""
+    found: list = []
+    for block in styles:
+        masked = mask_css(block.text)
+        top_decls, rules, _ = parse_css(masked)
+        pairs = [(TOP_LEVEL, decl, False) for decl in top_decls] + list(iter_declarations(rules))
+        found += [CssDecl(block.line + line_of(masked, d.offset) - 1, sel, d.prop, d.value, tok) for sel, d, tok in pairs]
+    return tuple(found)
+
+
+def simple_size_px(value: str) -> float | None:
+    """'14px', '0.875rem', '.9em !important'처럼 숫자 하나인 크기를 px로 바꾼다(rem·em은 16px 기준). 그 밖은 None."""
+    match = SIMPLE_SIZE.match(value)
+    if not match:
+        return None
+    number, unit = float(match.group(1)), (match.group(2) or "").lower()
+    if not unit:
+        return 0.0 if number == 0 else None
+    return round(number if unit == "px" else number * BASE_PX, 4)
+
+
+def selectors_of(decl: CssDecl) -> list:
+    """선언이 속한 규칙의 선택자 목록(자손 결합자 공백 유지). at-rule 바로 안과 규칙 밖 선언은 빈 목록."""
+    if decl.selector.startswith("@") or decl.selector == TOP_LEVEL:
+        return []
+    return split_selectors(decl.selector, compact=False)
+
+
+# ── 한글 타이포 ──
+
+def check_keep_all(decls: tuple) -> tuple:
+    if any(d.prop == "word-break" and KEEP_ALL.match(d.value) for d in decls):
+        return ()
+    message = (f"CSS 어디에도 word-break: keep-all이 없습니다(ai-tells.md {KEEP_ALL_ID}). 한글이 음절 단위로 끊깁니다. "
+               "html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }를 둡니다.")
+    return (Problem("keep-all", message),)
+
+
+def is_latin_only(selector: str) -> bool:
+    """쉼표로 묶인 모든 선택자가 한국어가 아닌 :lang(...)으로 좁혀져 있으면 참(라틴 문자 이탤릭은 허용)."""
+    parts = split_selectors(selector, compact=False)
+    return bool(parts) and all(any(not lang.lower().startswith("ko") for lang in LANG_ARG.findall(part)) for part in parts)
+
+
+def check_korean_italic(decls: tuple) -> tuple:
+    hits = tuple(d.describe() for d in decls
+                 if d.prop == "font-style" and ITALIC.match(d.value) and not d.in_token and not is_latin_only(d.selector))
+    if not hits:
+        return ()
+    message = (f"font-style: italic/oblique가 {len(hits)}곳 있습니다(ai-tells.md {ITALIC_ID}). 한글 글꼴에는 이탤릭이 없어 "
+               "브라우저가 글자를 억지로 기울입니다. 강조는 굵기나 색으로 합니다.")
+    return (Problem("korean-italic", message, hits),)
+
+
+def targets_form_control(decl: CssDecl) -> bool:
+    for part in selectors_of(decl):
+        if "placeholder" in part.lower():
+            continue
+        if FORM_CONTROL.search(ATTRIBUTE.sub("", part)):
+            return True
+    return False
+
+
+def check_input_font_size(decls: tuple) -> tuple:
+    hits = []
+    for decl in decls:
+        size = simple_size_px(decl.value) if decl.prop == "font-size" else None
+        if size and size < MIN_INPUT_PX and targets_form_control(decl):
+            hits.append(decl.describe())
+    if not hits:
+        return ()
+    message = (f"입력 칸(input·select·textarea) 글자가 16px 미만인 곳이 {len(hits)}곳 있습니다. "
+               "iOS는 16px보다 작은 입력 칸에 포커스하면 화면을 확대합니다.")
+    return (Problem("input-font-size", message, tuple(hits)),)
+
+
+def line_height_number(decl: CssDecl) -> float | None:
+    """line-height(또는 font 단축 속성의 /뒤)가 단위 없는 숫자 하나면 그 값. calc()·var()·단위 있는 값은 None."""
+    if decl.prop == "line-height":
+        match = UNITLESS.match(decl.value)
+    elif decl.prop == "font":
+        match = FONT_LINE_HEIGHT.search(decl.value)
+    else:
+        return None
+    return float(match.group(1)) if match else None
+
+
+def check_body_line_height(decls: tuple) -> tuple:
+    hits = []
+    for decl in decls:
+        number = line_height_number(decl)
+        is_body = any(part.replace(" ", "") in BODY_SELECTORS for part in selectors_of(decl))
+        if number is not None and number < MIN_BODY_LINE_HEIGHT and is_body:
+            hits.append(decl.describe())
+    if not hits:
+        return ()
+    message = (f"본문(body·html·:root·p) 행간이 1.5보다 좁은 곳이 {len(hits)}곳 있습니다(ai-tells.md {LINE_HEIGHT_ID}). "
+               "한글 본문은 1.6~1.7을 기본으로 합니다.")
+    return (Problem("body-line-height", message, tuple(hits)),)
+
+
+# ── AI 기본값 패턴 ──
+
+def check_gradient_text(decls: tuple) -> tuple:
+    hits = tuple(d.describe() for d in decls if d.prop in CLIP_PROPS and CLIP_TEXT.search(d.value))
+    if not hits:
+        return ()
+    message = (f"그라데이션 글자(background-clip: text)가 {len(hits)}곳 있습니다(ai-tells.md {GRADIENT_TEXT_ID}). "
+               "제목은 단색 글자와 크기·굵기로 강조합니다.")
+    return (Problem("tell-gradient-text", message, hits),)
+
+
+def is_wide_tracking(value: str) -> bool:
+    match = TRACKING.match(value)
+    if not match:
+        return False
+    number, unit = float(match.group(1)), match.group(2).lower()
+    return number >= (MIN_EYEBROW_PX if unit == "px" else MIN_EYEBROW_EM)
+
+
+def check_eyebrow(decls: tuple) -> tuple:
+    def first_lines(test: Callable[[CssDecl], bool]) -> dict:
+        return {part: d.line for d in reversed(decls) if test(d) for part in selectors_of(d)}
+
+    upper = first_lines(lambda d: d.prop == "text-transform" and bool(UPPERCASE.match(d.value)))
+    tracked = first_lines(lambda d: d.prop == "letter-spacing" and is_wide_tracking(d.value))
+    both = sorted(set(upper) & set(tracked), key=lambda part: (upper[part], part))
+    if len(both) < EYEBROW_LIMIT:
+        return ()
+    message = (f"대문자 + 넓은 자간 라벨 규칙이 선택자 {len(both)}개에 있습니다(ai-tells.md {EYEBROW_ID}). "
+               "섹션마다 제목 위에 영문 대문자 라벨을 얹는 것은 템플릿의 기본값입니다.")
+    return (Problem("tell-eyebrow", message, tuple(f"{upper[part]}행 {part[:SHOWN_VALUE]}" for part in both)),)
+
+
+def is_emoji_char(char: str, following: str) -> bool:
+    code = ord(char)
+    if code in BMP_EMOJI or char == KEYCAP or any(low <= code <= high for low, high in EMOJI_RANGES):
+        return True
+    return following == VS16 and 0x2000 <= code <= 0x2BFF
+
+
+def find_emoji(text: str) -> list:
+    """글자열에서 이모지를 찾는다. 결합 이모지(ZWJ)·피부색 수식은 앞 글자에 붙여 하나로, 국기는 두 글자를 하나로 센다."""
+    found: list = []
+    previous, flag_open = "", False
+    for index, char in enumerate(text):
+        code = ord(char)
+        if REGIONAL[0] <= code <= REGIONAL[1]:
+            if flag_open:
+                found.append(previous + char)
+            flag_open = not flag_open
+        else:
+            flag_open = False
+            joined = previous == ZWJ or SKIN_TONES[0] <= code <= SKIN_TONES[1]
+            if not joined and is_emoji_char(char, text[index + 1:index + 2]):
+                found.append(char)
+        previous = char
+    return found
+
+
+def visible_lines(text: str) -> list:
+    """스크립트·스타일·주석·template과 태그(속성 포함)를 지운 화면 글자를 (줄 번호, 글자) 목록으로 돌려준다."""
+    stripped = TAG.sub(lambda match: "\n" * match.group(0).count("\n"), mask_blocks(text))
+    return [(number, html.unescape(line)) for number, line in enumerate(stripped.split("\n"), start=1)]
+
+
+def check_emoji(text: str) -> tuple:
+    hits = [(number, emoji) for number, line in visible_lines(text) for emoji in [find_emoji(line)] if emoji]
+    total = sum(len(emoji) for _, emoji in hits)
+    if total < EMOJI_LIMIT:
+        return ()
+    message = (f"화면 글자에 이모지가 {total}개 있습니다(ai-tells.md {EMOJI_ID}). "
+               "아이콘 자리에는 인라인 SVG를 쓰고, 이모지는 의미를 전달할 때만 씁니다.")
+    return (Problem("tell-emoji", message, tuple(f"{number}행: {' '.join(emoji)}" for number, emoji in hits)),)
+
+
+CSS_CHECKS = (check_keep_all, check_korean_italic, check_input_font_size, check_body_line_height, check_gradient_text, check_eyebrow)
+
+
+def typography_problems(styles: Iterable[StyleLike], text: str) -> list:
+    """모든 타이포·패턴 검사를 돌려 Problem 목록을 돌려준다."""
+    decls = collect_declarations(styles)
+    return [problem for check in CSS_CHECKS for problem in check(decls)] + list(check_emoji(text))

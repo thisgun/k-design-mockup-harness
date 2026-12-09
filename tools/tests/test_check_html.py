@@ -1,0 +1,547 @@
+"""tools/check_html.py 시험. 합성 픽스처(tests/fixtures)만 쓴다.
+
+  python -m pytest tools/tests -p no:cacheprovider
+  CHECK_HTML_BROWSER=1 을 주면 Playwright로 실제 브라우저 검사도 시험한다(인터넷 필요, 15초 안팎).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+TOOLS = Path(__file__).resolve().parents[1]
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+sys.path.insert(0, str(TOOLS))
+
+import check_html as ch  # noqa: E402
+import check_html_browser as cb  # noqa: E402
+import check_html_css as cc  # noqa: E402
+
+
+def load(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def static(text: str, forbid: list | None = None) -> list:
+    return ch.run_static(ch.parse_document(text), forbid)
+
+
+def keys(found: list, level: str) -> set:
+    return {item.key for item in found if item.level == level}
+
+
+def details(found: list, key: str) -> tuple:
+    return next(item.details for item in found if item.key == key)
+
+
+def mutate(old: str, new: str, name: str = "good.html") -> str:
+    text = load(name)
+    assert old in text, f"픽스처에 '{old}'가 없습니다"
+    return text.replace(old, new)
+
+
+# ── 픽스처 전체 판정 ──
+
+def test_good_fixture_has_no_errors_or_warnings():
+    found = static(load("good.html"), forbid=[])
+    assert keys(found, ch.ERROR) == set()
+    assert keys(found, ch.WARN) == set()
+
+
+def test_bad_structure_fixture_reports_structure_errors():
+    found = static(load("bad-structure.html"))
+    assert keys(found, ch.ERROR) == {"lang", "viewport", "external", "hidden-rule", "reduced-motion", "local-address", "h1", "landmarks"}
+    assert "nav, footer" in next(item.message for item in found if item.key == "landmarks")
+    assert [d.split(": ")[1] for d in details(found, "local-address")] == ["localhost", "file:", "127.0.0."]
+
+
+def test_bad_colors_fixture_flags_only_literals_outside_tokens():
+    found = static(load("bad-colors.html"))
+    css = details(found, "css-color")
+    assert [d.rsplit("→ ", 1)[1] for d in css] == ["#fff", "rgba(0, 0, 0, 0.4)", "hsl(200 50% 50%)", "Red", "#333333", "oklch(70% 0.1 200)", "gold", "#0f0"]
+    joined = " ".join(css)
+    for allowed in ("#123456", "blue", "tan", "c-red", "rgb(var", "#abcdef", "#ffffff"):
+        assert allowed not in joined
+
+
+def test_bad_colors_fixture_flags_inline_svg_and_script_colors():
+    inline = details(static(load("bad-colors.html")), "inline-color")
+    colors = [d.rsplit(": ", 1)[1] for d in inline]
+    assert colors == ["#ff0000", "#00ff00", "navy", "#000", "white", "#abc", "rgb(1, 2, 3)"]
+    assert not any("url(#grad)" in d or "none" in d for d in inline)
+
+
+def test_bad_external_fixture_flags_every_disallowed_address():
+    found = static(load("bad-external.html"))
+    external = " ".join(details(found, "external"))
+    for url in ("http://cdn.jsdelivr.net/gh/orioncactus", "swiper@11.0.0", "unpkg.com", "../../evil", "images.example.com/a.jpg",
+                "//images.example.com/b.webp", "b2.webp", "maps.example.com", "fonts.example.com", "hero.jpg", "c.png"):
+        assert url in external
+    assert "https://example.com/" not in external  # a href는 제외
+    assert len(details(found, "external")) == 11
+
+
+def test_bad_external_fixture_flags_sri_and_css_mode_but_not_comments():
+    found = static(load("bad-external.html"))
+    assert len(details(found, "swiper-sri")) == 2
+    assert details(found, "css-mode") == ("36행: cssMode: true",)
+
+
+def test_bad_scripts_fixture_reports_all_script_warnings():
+    found = static(load("bad-scripts.html"))
+    assert keys(found, ch.ERROR) == set()
+    # keep-all: 이 픽스처의 CSS에 word-break: keep-all이 없어 한글 줄바꿈 주의가 함께 나온다(새 타이포 검사).
+    assert keys(found, ch.WARN) == {
+        "swiper-dcl", "swiper-guard", "theme-init", "theme-toggle", "inner-html", "console-log", "img-alt",
+        "autoplay-pause", "data-section", "dialog-drawer", "long-swipes", "skip-link", "meta-description", "color-scheme",
+        "keep-all",
+    }
+    assert len(details(found, "img-alt")) == 2
+
+
+# ── 항목별 경계 ──
+
+@pytest.mark.parametrize("extra, expected", [(1200, None), (1201, ch.WARN), (1601, ch.ERROR)])
+def test_line_limits(extra, expected):
+    text = "<p></p>\n" * extra
+    found = [item for item in ch.check_lines(ch.parse_document(text))]
+    assert (found[0].level if found else None) == expected
+
+
+def test_lang_accepts_regional_korean_and_reports_missing_html():
+    assert ch.check_lang(ch.parse_document('<html lang="ko-KR">')) == []
+    assert "없음" in ch.check_lang(ch.parse_document("<p>"))[0].message
+
+
+def test_viewport_needs_device_width():
+    bad = mutate("width=device-width, initial-scale=1", "initial-scale=1")
+    assert "viewport" in keys(static(bad), ch.ERROR)
+
+
+def test_hidden_rule_accepted_in_layer_but_not_in_media():
+    rule = "[hidden] { display: none !important; }"
+    assert "hidden-rule" not in keys(static(mutate(rule, "@layer base { .x, [hidden] { display: none !important; } }")), ch.ERROR)
+    assert "hidden-rule" in keys(static(mutate(rule, "@media (min-width: 1px) { [hidden] { display: none !important; } }")), ch.ERROR)
+    assert "hidden-rule" in keys(static(mutate(rule, "[hidden] { display: none; }")), ch.ERROR)
+
+
+def test_reduced_motion_found_in_script_only():
+    text = mutate("@media (prefers-reduced-motion: reduce)", "@media (min-width: 1px)")
+    assert "reduced-motion" not in keys(static(text), ch.ERROR)  # JS의 matchMedia가 남아 있다
+    text = text.replace("matchMedia('(prefers-reduced-motion: reduce)')", "matchMedia('(min-width: 1px)')")
+    assert "reduced-motion" in keys(static(text), ch.ERROR)
+
+
+def test_swiper_sri_hash_mismatch_is_error():
+    found = static(mutate("sha384-TmUUNA9gRm9", "sha384-AAAANA9gRm9"))
+    assert "해시" in details(found, "swiper-sri")[0]
+
+
+def test_new_window_swiper_is_recognized():
+    text = mutate("const swiper = new Swiper(element, options);", "const swiper = new window.Swiper(element, options);")
+    text = text.replace("if (typeof Swiper === 'undefined')", "if (typeof window.Swiper !== 'function')")
+    assert keys(static(text), ch.WARN) == set()
+
+
+def without_sliders(text: str) -> str:
+    """good.html에서 Swiper와 슬라이더 마크업을 모두 걷어 낸 슬라이더 없는 페이지."""
+    text = re.sub(r"<link[^>]*swiper[^>]*>|<script[^>]*swiper-bundle[^>]*></script>", "", text)
+    text = re.sub(r'class="swiper[^"]*"', 'class="plain"', text)
+    text = text.replace("data-slider=", "data-block=")
+    return text.replace("new Swiper(element, options)", "Object.assign({}, options)")
+
+
+def test_page_without_any_slider_is_not_warned_about_swiper():
+    # 규칙은 "슬라이더가 있으면 Swiper"라는 조건부이므로, 슬라이더가 없는 구성은 주의가 아니다.
+    assert "swiper-dcl" not in keys(static(without_sliders(load("good.html"))), ch.WARN)
+
+
+def test_handmade_slider_without_swiper_is_warned():
+    text = without_sliders(load("good.html")).replace("</main>", '<div class="slider">x</div></main>')
+    assert "swiper-dcl" in keys(static(text), ch.WARN)
+
+
+def test_swiper_markup_without_new_swiper_is_warned():
+    text = mutate("new Swiper(element, options)", "Object.assign({}, options)")
+    assert "swiper-dcl" in keys(static(text), ch.WARN)
+
+
+def with_body(snippet: str) -> str:
+    """good.html의 <main> 끝에 마크업 한 조각을 덧붙인다."""
+    return mutate("</main>", snippet + "</main>")
+
+
+def test_input_without_label_is_error():
+    assert "form-label" in keys(static(with_body('<input type="text" name="q">')), ch.ERROR)
+
+
+def test_select_and_textarea_without_label_are_errors():
+    for snippet in ('<select><option>가</option></select>', "<textarea></textarea>"):
+        assert "form-label" in keys(static(with_body(snippet)), ch.ERROR), snippet
+
+
+def test_labeled_form_controls_pass():
+    for snippet in (
+        '<label for="q">검색</label><input id="q" type="text">',
+        '<label>검색 <input type="text"></label>',
+        '<input type="text" aria-label="검색">',
+        '<input type="hidden" name="t">',
+        '<input type="submit" value="보내기">',
+        '<select aria-labelledby="x"><option>가</option></select>',
+        '<textarea title="문의"></textarea>',
+    ):
+        assert "form-label" not in keys(static(with_body(snippet)), ch.ERROR), snippet
+
+
+def test_icon_only_button_and_link_without_name_are_errors():
+    for snippet in ('<button type="button"><svg aria-hidden="true"></svg></button>', '<a href="#top"><svg aria-hidden="true"></svg></a>'):
+        assert "icon-name" in keys(static(with_body(snippet)), ch.ERROR), snippet
+
+
+def test_named_buttons_and_links_pass():
+    for snippet in (
+        '<button type="button">닫기</button>',
+        '<button aria-label="닫기"><svg></svg></button>',
+        '<button title="닫기"></button>',
+        '<a href="#top"><span class="sr-only">홈</span><svg aria-hidden="true"></svg></a>',
+        '<a href="#top"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="홈"></a>',
+        '<a id="anchor-only"></a>',
+    ):
+        assert "icon-name" not in keys(static(with_body(snippet)), ch.ERROR), snippet
+
+
+def test_markup_inside_scripts_and_comments_is_ignored_by_accessibility_checks():
+    snippet = '<!-- <button></button> --><script>const html = "<button></button><input>";</script>'
+    assert not {"icon-name", "form-label"} & keys(static(with_body(snippet)), ch.ERROR)
+
+
+def with_css(rule: str) -> str:
+    """good.html의 <style> 맨 끝에 규칙 한 줄을 덧붙인다."""
+    return mutate("</style>", rule + "\n</style>")
+
+
+def test_missing_color_scheme_declaration_is_warning():
+    missing = mutate("color-scheme: light dark;", "")
+    assert "color-scheme" in keys(static(missing), ch.WARN)
+    assert "color-scheme" not in keys(static(load("good.html")), ch.WARN)
+
+
+def test_color_scheme_in_any_rule_counts():
+    text = mutate("color-scheme: light dark;", "").replace("</style>", ':root[data-theme="dark"] { color-scheme: dark; }\n</style>', 1)
+    assert "color-scheme" not in keys(static(text), ch.WARN)
+
+
+def test_text_smaller_than_12px_is_warning():
+    for rule in (".a { font-size: 11px; }", ".a { font-size: 11.99px; }", ".a { font-size: 0.74rem; }", ".a { font-size: .7em !important; }"):
+        found = static(with_css(rule))
+        assert "small-text" in keys(found, ch.WARN), rule
+        assert any("행 .a" in line for line in details(found, "small-text")), rule
+
+
+def test_text_of_12px_or_more_and_dynamic_sizes_pass():
+    for rule in (
+        ".a { font-size: 12px; }", ".a { font-size: 0.75rem; }", ".a { font-size: 16px; }", ".a { font-size: var(--fs-small); }",
+        ".a { font-size: clamp(11px, 2vw, 16px); }", ".a { font-size: 0; }", ".a { line-height: 11px; }",
+    ):
+        assert "small-text" not in keys(static(with_css(rule)), ch.WARN), rule
+
+
+def test_template_content_is_ignored_by_accessibility_checks():
+    # <template> 안은 렌더되지 않는 자리표시다(스크립트가 복제한 뒤 이름·레이블을 채운다).
+    snippet = '<template id="tpl"><button type="button"><svg aria-hidden="true"></svg></button><input type="text"></template>'
+    assert not {"icon-name", "form-label"} & keys(static(with_body(snippet)), ch.ERROR)
+
+
+def test_missing_or_dangling_skip_link_is_warning():
+    missing = mutate('<a class="skip-link" href="#top">본문 바로가기</a>\n', "")
+    assert "skip-link" in keys(static(missing), ch.WARN)
+    dangling = mutate('href="#top">본문 바로가기', 'href="#nowhere">본문 바로가기')
+    assert "skip-link" in keys(static(dangling), ch.WARN)
+
+
+def test_missing_or_blank_meta_description_is_warning():
+    missing = mutate('<meta name="description" content="합성 시안: 검사 도구 시험용 페이지입니다.">\n', "")
+    assert "meta-description" in keys(static(missing), ch.WARN)
+    blank = mutate('content="합성 시안: 검사 도구 시험용 페이지입니다."', 'content=" "')
+    assert "meta-description" in keys(static(blank), ch.WARN)
+
+
+def test_css_mode_false_is_allowed():
+    text = mutate("const COMMON = { grabCursor: true,", "const COMMON = { cssMode: false, grabCursor: true,")
+    assert "css-mode" not in keys(static(text), ch.ERROR)
+
+
+def test_top_level_declaration_outside_rules_is_color_error():
+    text = mutate("[hidden] { display: none !important; }", "[hidden] { display: none !important; }\ncolor: #123;")
+    assert "(규칙 밖)" in details(static(text), "css-color")[0]
+
+
+def test_theme_toggle_button_missing_but_code_present():
+    text = mutate("data-theme-toggle aria-pressed=\"false\" aria-label=\"다크 모드 전환\"", "aria-label=\"설정\"")
+    text = text.replace("document.querySelectorAll('[data-theme-toggle]')", "document.querySelectorAll('.settings')")
+    assert len(details(static(text), "theme-toggle")) == 1
+
+
+def test_theme_toggle_recognized_by_aria_label():
+    tag = ch.Tag("button", {"aria-label": "Dark mode"}, 1, False)
+    assert ch.is_theme_button(tag)
+    assert not ch.is_theme_button(ch.Tag("a", {"data-theme": "x"}, 1, False))
+
+
+def test_autoplay_pause_resume_is_warned():
+    text = mutate("swiper.autoplay.start(); else swiper.autoplay.stop();", "swiper.autoplay.resume(); else swiper.autoplay.pause();")
+    message = next(item.message for item in static(text) if item.key == "autoplay-pause")
+    assert "stop()/start()" in message
+
+
+def test_autoplay_false_needs_no_pause_button():
+    text = load("bad-scripts.html").replace("autoplay: { delay: 3000 }", "autoplay: false")
+    assert "autoplay-pause" not in keys(static(text), ch.WARN)
+
+
+def test_autoplay_trace_from_button_label_only():
+    text = mutate("if (paused) swiper.autoplay.start(); else swiper.autoplay.stop();", "void paused;")
+    assert "autoplay-pause" not in keys(static(text), ch.WARN)
+
+
+def test_forbidden_words_are_case_insensitive(tmp_path):
+    word_file = tmp_path / "words.txt"
+    word_file.write_text("# 주석 줄\n\n새벽정원\nSWIPER-SLIDE\n없는단어\n", encoding="utf-8")
+    words = ch.read_forbid_words(word_file)
+    assert words == ["새벽정원", "SWIPER-SLIDE", "없는단어"]
+    hits = details(static(load("good.html"), words), "forbid")
+    assert len(hits) == 2 and hits[0].startswith('"새벽정원" 2곳')
+
+
+def test_forbid_skipped_is_unverified():
+    found = static(load("good.html"))
+    assert keys(found, ch.UNVERIFIED) == {"forbid"}
+
+
+def test_parse_document_skips_non_js_scripts_and_external_scripts():
+    doc = ch.parse_document('<script type="application/ld+json">{"a": "innerHTML"}</script><script src="x.js"></script><script>a()</script>')
+    assert [block.code for block in doc.scripts] == ["a()"]
+
+
+def test_line_count_without_trailing_newline():
+    assert ch.parse_document("a\nb").line_count == 2
+    assert ch.parse_document("a\nb\n").line_count == 2
+    assert ch.parse_document("").line_count == 0
+
+
+@pytest.mark.parametrize("url, allowed", [
+    ("https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.js", True),
+    ("https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.css", True),
+    ("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css", True),
+    ("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/x.js", False),
+    ("https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.js?v=1", False),
+    ("https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper.mjs", False),
+    ("https://cdn.jsdelivr.net.evil.example/npm/swiper@12.2.0/a.js", False),
+    ("https://user@cdn.jsdelivr.net/npm/swiper@12.2.0/a.js", False),
+    ("http://cdn.jsdelivr.net/npm/swiper@12.2.0/a.js", False),
+])
+def test_allowlist(url, allowed):
+    assert ch.is_allowed_remote(url) is allowed
+
+
+# ── CSS·JS 읽기 도구 ──
+
+def test_mask_css_keeps_length_and_lines():
+    css = '/* a\n#fff */ .x { content: "red"; background: url(data:a;b{c}) }\n'
+    masked = cc.mask_css(css)
+    assert len(masked) == len(css) and masked.count("\n") == css.count("\n")
+    assert "#fff" not in masked and "red" not in masked and "{c}" not in masked
+    assert 'url("x")' in cc.mask_css('url("x")', mask_strings=False)
+
+
+def test_mask_css_handles_unterminated_comment_and_string():
+    assert cc.mask_css("/* 끝없음").strip() == ""
+    assert cc.mask_css('.a { content: "끝없음').startswith(".a")
+    assert cc.mask_css("url(  'x')") == "url(  ' ')"
+    assert "#fff" not in cc.mask_css('.a { content: "a\\"#fff"; }')
+
+
+def test_parse_css_survives_broken_braces():
+    top, rules, stray = cc.parse_css("} .a { color: x; .b { y: z } } .c { d: e")
+    assert stray == (0,)
+    assert [rule.prelude for rule in rules] == [".a", ".c"]
+    assert rules[0].children[0].declarations[0].prop == "y"
+    assert rules[1].declarations[0].value == "e"
+    assert top == ()
+
+
+def test_strip_js_comments_keeps_strings():
+    js = "const u = 'https://x'; // 주석 cssMode: true\n/* 블록 */ const t = `a//b`;"
+    stripped = cc.strip_js_comments(js)
+    assert "https://x" in stripped and "a//b" in stripped
+    assert "cssMode" not in stripped and "블록" not in stripped
+    assert cc.strip_js_comments("a /* 끝없음") == "a " + " " * len("/* 끝없음")
+
+
+@pytest.mark.parametrize("value, prop, expected", [
+    ("#abcde", "color", []),
+    ("#ABCDEF80", "color", ["#ABCDEF80"]),
+    ("color(display-p3 1 0 0)", "color", ["color(display-p3 1 0 0)"]),
+    ("color-mix(in srgb, var(--a) 40%, transparent)", "color", []),
+    ("rgb(from var(--a) r g b / .5)", "color", []),
+    ("rgb(0 0 0 / var(--alpha))", "color", ["rgb(0 0 0 / var(--alpha))"]),
+    ("tomato 1s ease", "animation", []),
+    ("Tan", "font-family", []),
+    ("1px solid tomato !important", "border", ["tomato"]),
+    ("var(--c-white)", "color", []),
+    ("currentColor", "fill", []),
+])
+def test_find_colors(value, prop, expected):
+    assert cc.find_colors(value, prop) == expected
+
+
+@pytest.mark.parametrize("prelude, parent, expected", [
+    (":root", False, True),
+    (':root[data-theme="dark"], :root:not([data-theme="light"])', False, True),
+    (":root .x", False, False),
+    ("html", False, False),
+    ("", False, False),
+    ('&[data-theme="dark"]', True, True),
+    ('&[data-theme="dark"]', False, False),
+])
+def test_is_token_selector(prelude, parent, expected):
+    assert cc.is_token_selector(prelude, parent) is expected
+
+
+def test_token_nested_rule_and_layer_context():
+    css = '@layer t { :root { --a: #fff; &[data-theme="dark"] { --a: #000; } } } @supports (x: y) { :root { --b: #111; } }'
+    _, rules, _ = cc.parse_css(cc.mask_css(css))
+    flagged = [decl.value for _, decl in cc.iter_value_declarations(rules)]
+    assert flagged == ["#111"]
+
+
+def test_split_selectors_ignores_commas_in_parentheses():
+    assert cc.split_selectors(":is(a, b) .c, d") == [":is(a,b).c", "d"]
+
+
+# ── 명령줄 ──
+
+def test_main_text_output_and_exit_code(capsys):
+    assert ch.main([str(FIXTURES / "good.html")]) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[-1] == "오류 0개, 주의 0개, 미검증 9개"
+
+
+def test_main_json_output(capsys):
+    assert ch.main([str(FIXTURES / "bad-external.html"), "--json"]) == 1
+    first, last = capsys.readouterr().out.strip().splitlines()
+    payload = json.loads(first)
+    assert payload["errors"] == 3 and payload["unverified"] == 9
+    assert len(next(item for item in payload["findings"] if item["key"] == "external")["details"]) == 11
+    # 스킵 링크·meta description·color-scheme이 없어 주의가 3개, word-break: keep-all이 없어(새 타이포 검사) 1개 늘었다
+    assert last == "오류 3개, 주의 7개, 미검증 9개"
+
+
+def test_main_truncates_long_detail_lists(capsys):
+    ch.main([str(FIXTURES / "bad-external.html")])
+    assert "외 3곳" in capsys.readouterr().out
+
+
+def test_main_missing_files_exit_2(capsys, tmp_path):
+    assert ch.main([str(tmp_path / "없음.html")]) == 2
+    assert ch.main([str(FIXTURES / "good.html"), "--forbid-file", str(tmp_path / "없음.txt")]) == 2
+    out = capsys.readouterr().out
+    assert "HTML 파일 읽기 실패" in out and "금지 단어 파일 읽기 실패" in out
+
+
+def test_main_undecodable_file_exit_2(capsys, tmp_path):
+    bad = tmp_path / "bad.html"
+    bad.write_bytes(b"\xff\xfe\x00broken")
+    assert ch.main([str(bad)]) == 2
+    assert "UnicodeDecodeError" in capsys.readouterr().out
+
+
+def test_main_browser_results_are_merged(capsys, monkeypatch):
+    fake = [(cb.ERROR, "b-mega", "열리지 않음", ()), (cb.UNVERIFIED, "b-dark", "멈춤", ())]
+    monkeypatch.setattr(ch, "run_browser_checks", lambda path: fake)
+    assert ch.main([str(FIXTURES / "good.html"), "--browser"]) == 1
+    out = capsys.readouterr().out
+    assert "[오류] 1440 hover 메가메뉴(브라우저): 열리지 않음" in out
+    assert out.strip().splitlines()[-1] == "오류 1개, 주의 0개, 미검증 2개"
+
+
+def test_command_line_end_to_end():
+    result = subprocess.run(
+        [sys.executable, str(TOOLS / "check_html.py"), str(FIXTURES / "bad-structure.html")],
+        capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, check=False,
+    )
+    assert result.returncode == 1
+    # 슬라이더가 없는 페이지는 Swiper 주의(swiper-dcl)를 받지 않는다. 주의 7개는 테마 초기화, 다크 토글, 스킵 링크,
+    # meta description, color-scheme, 사이드메뉴, 그리고 새 타이포 검사의 keep-all(이 픽스처 CSS에 word-break: keep-all이 없다).
+    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 7개, 미검증 9개"
+
+
+def test_title_and_basis_fallback():
+    assert ch.title_of("모름") == "모름" and ch.basis_of("모름") == ""
+    assert ch.basis_of("b-console") == "C9"
+
+
+# ── 브라우저 모듈의 순수 함수 ──
+
+def test_browser_checks_unverified_without_playwright(monkeypatch):
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", None)
+    results = cb.run_browser_checks(FIXTURES / "good.html")
+    assert {r[0] for r in results} == {cb.UNVERIFIED} and len(results) == len(cb.BROWSER_CHECKS)
+    assert "pip install playwright" in results[0][2]
+
+
+def test_browser_judges():
+    survey = {375: {"scrollWidth": 400, "innerWidth": 375, "swipers": 2, "idle": ["hero"]},
+              1440: {"scrollWidth": 1440, "innerWidth": 1440, "swipers": 2, "idle": ["hero"]}}
+    assert cb.judge_overflow(survey)[1] == ["375px: scrollWidth 400 > innerWidth 375"]
+    assert cb.judge_swiper(survey)[1] == ["hero (375·1440px)"]
+    assert cb.judge_swiper({1440: {"swipers": 0, "idle": []}})[0].startswith(".swiper 요소가")
+    assert cb.judge_overflow({1440: survey[1440]}) is None
+
+
+def test_browser_helpers():
+    assert cb.backdrop_point({"left": 0, "right": 300, "width": 375, "height": 800}) == (337.5, 400)
+    assert cb.backdrop_point({"left": 100, "right": 375, "width": 375, "height": 800}) == (50, 400)
+    assert cb.backdrop_point({"left": 0, "right": 375, "width": 375, "height": 800}) is None
+    assert cb.to_result("b-dark", None) == ()
+    assert cb.guarded("b-dark", lambda: 1 / 0)[0][0] == cb.UNVERIFIED
+
+    def short_page():
+        raise cb.Unverifiable("짧음")
+    assert cb.guarded("b-header", short_page) == ((cb.UNVERIFIED, "b-header", "짧음", ()),)
+
+
+# ── 실제 브라우저(선택) ──
+
+needs_browser = pytest.mark.skipif(os.environ.get("CHECK_HTML_BROWSER") != "1", reason="CHECK_HTML_BROWSER=1 일 때만 실행")
+
+
+@needs_browser
+def test_real_browser_good_fixture_passes():
+    results = cb.run_browser_checks(FIXTURES / "good.html")
+    assert results == []
+
+
+@needs_browser
+def test_real_browser_catches_broken_copy(tmp_path):
+    swaps = [
+        ("observer.observe(document.querySelector('.sentinel'));", ""),
+        ("trigger.addEventListener('mouseenter', () => setOpen(true));", ""),
+        ("if (event.target === dialog || event.target.closest('[data-close], a')) dialog.close();", ""),
+        ("if (!hasAutoplay) { button.hidden = true; return; }", ""),
+        ("root.dataset.theme = next;", ""),
+        ('<footer class="footer"', '<div style="width: 1600px; height: 4px"></div><footer class="footer"'),
+        ("sha384-TmUUNA9gRm9", "sha384-XXXXNA9gRm9"),
+    ]
+    text = load("good.html")
+    for old, new in swaps:
+        text = text.replace(old, new)
+    broken = tmp_path / "broken.html"
+    broken.write_text(text, encoding="utf-8")
+    results = cb.run_browser_checks(broken)
+    assert {r[1] for r in results if r[0] == cb.ERROR} == set(cb.BROWSER_CHECKS)

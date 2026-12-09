@@ -1,0 +1,131 @@
+"""check_html.py가 쓰는 웹 접근성 정적 검사 모음.
+
+시작 태그와 속성만으로는 알 수 없는 것(버튼 안의 글자, 레이블이 감싸는 입력)을 문서 원문에서 찾는다.
+스크립트·스타일·주석 안의 문자열과 <template> 안(렌더되지 않고, 스크립트가 복제한 뒤 이름을 채우는 자리표시)은
+실제 마크업이 아니므로 먼저 가린다.
+
+각 함수는 문제 설명(문자열) 목록을 돌려준다. 빈 목록이면 통과다.
+"""
+from __future__ import annotations
+
+import html
+import re
+from typing import Iterable, Mapping, Protocol
+
+
+class TagLike(Protocol):
+    name: str
+    attrs: Mapping[str, str]
+    line: int
+
+
+_BLOCKS = re.compile(
+    r"<!--.*?-->|<script\b.*?</script>|<style\b.*?</style>|<template\b.*?</template>",
+    re.DOTALL | re.IGNORECASE,
+)
+_ATTR = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+_CONTROL = re.compile(r"<(input|select|textarea)\b([^>]*)>", re.IGNORECASE)
+_LABEL = re.compile(r"<label\b([^>]*)>(.*?)</label>", re.IGNORECASE | re.DOTALL)
+_NAMED = re.compile(r"<(button|a)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+_TAG = re.compile(r"<[^>]+>")
+_SKIP_WORDS = re.compile(r"skip|바로가기|건너뛰기|본문으로", re.IGNORECASE)
+_NAME_ATTRS = ("aria-label", "aria-labelledby", "title")
+_NON_LABELED_INPUT_TYPES = frozenset({"hidden", "submit", "button", "reset", "image"})
+
+
+def mask_blocks(text: str) -> str:
+    """스크립트·스타일·주석·template을 같은 줄 수의 빈 줄로 바꿔 줄 번호를 유지한다."""
+    return _BLOCKS.sub(lambda match: "\n" * match.group(0).count("\n"), text)
+
+
+def parse_attrs(raw: str) -> dict[str, str]:
+    """태그 안쪽 속성 문자열을 소문자 이름의 사전으로 바꾼다."""
+    return {
+        match.group(1).lower(): next((value for value in match.groups()[1:] if value is not None), "")
+        for match in _ATTR.finditer(raw)
+    }
+
+
+def _line_of(text: str, position: int) -> int:
+    return text.count("\n", 0, position) + 1
+
+
+def _has_name_attr(attrs: Mapping[str, str]) -> bool:
+    return any(attrs.get(key, "").strip() for key in _NAME_ATTRS)
+
+
+def form_label_problems(text: str) -> list[str]:
+    """레이블이 없는 input·select·textarea를 찾는다.
+
+    통과 조건: aria-label·aria-labelledby·title, id를 가리키는 label for, label 안에 들어 있음.
+    hidden·submit·button·reset·image 형식의 input은 제외한다.
+    """
+    masked = mask_blocks(text)
+    labels = list(_LABEL.finditer(masked))
+    label_targets = {parse_attrs(label.group(1)).get("for", "") for label in labels} - {""}
+    label_spans = [(label.start(2), label.end(2)) for label in labels]
+    problems: list[str] = []
+    for control in _CONTROL.finditer(masked):
+        kind = control.group(1).lower()
+        attrs = parse_attrs(control.group(2))
+        if kind == "input" and attrs.get("type", "text").lower() in _NON_LABELED_INPUT_TYPES:
+            continue
+        if _has_name_attr(attrs) or attrs.get("id", "") in label_targets - {""}:
+            continue
+        if any(start <= control.start() < end for start, end in label_spans):
+            continue
+        problems.append(f"{_line_of(masked, control.start())}행 <{kind}>")
+    return problems
+
+
+def icon_name_problems(text: str) -> list[str]:
+    """보이는 글자도 접근 가능한 이름도 없는 버튼·링크(아이콘만 있는 것)를 찾는다.
+
+    통과 조건: 안쪽 글자(숨김 처리된 sr-only 글자 포함), aria-label·aria-labelledby·title,
+    안쪽 img의 alt. href가 없는 a(앵커 표식)는 제외한다.
+    """
+    masked = mask_blocks(text)
+    problems: list[str] = []
+    for match in _NAMED.finditer(masked):
+        tag, raw, inner = match.group(1).lower(), match.group(2), match.group(3)
+        attrs = parse_attrs(raw)
+        if tag == "a" and "href" not in attrs:
+            continue
+        if _has_name_attr(attrs) or attrs.get("aria-hidden", "") == "true":
+            continue
+        if html.unescape(_TAG.sub("", inner)).strip():
+            continue
+        if re.search(r"""<img\b[^>]*\balt\s*=\s*["'][^"']+["']""", inner, re.IGNORECASE):
+            continue
+        problems.append(f"{_line_of(masked, match.start())}행 <{tag}>")
+    return problems
+
+
+def skip_link_problems(text: str, tags: Iterable[TagLike]) -> list[str]:
+    """본문으로 건너뛰는 링크가 있고 그 대상이 문서에 있는지 본다."""
+    masked = mask_blocks(text)
+    ids = {tag.attrs.get("id", "") for tag in tags} - {""}
+    targets: list[str] = []
+    for match in re.finditer(r"<a\b([^>]*)>(.*?)</a>", masked, re.IGNORECASE | re.DOTALL):
+        attrs = parse_attrs(match.group(1))
+        href = attrs.get("href", "")
+        if not href.startswith("#") or len(href) < 2:
+            continue
+        hint = _TAG.sub("", match.group(2)) + " " + attrs.get("class", "") + " " + attrs.get("id", "")
+        if _SKIP_WORDS.search(hint):
+            targets.append(href[1:])
+    if not targets:
+        return ["본문으로 건너뛰는 링크(스킵 링크)가 없습니다"]
+    if all(target not in ids for target in targets):
+        return [f"스킵 링크의 대상 #{target}이(가) 문서에 없습니다" for target in targets]
+    return []
+
+
+def has_meta_description(tags: Iterable[TagLike]) -> bool:
+    """내용이 비어 있지 않은 meta name="description"이 있는지."""
+    return any(
+        tag.name == "meta"
+        and tag.attrs.get("name", "").lower() == "description"
+        and tag.attrs.get("content", "").strip()
+        for tag in tags
+    )

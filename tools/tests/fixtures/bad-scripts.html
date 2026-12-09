@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스크립트 관행을 어긴 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.css" integrity="sha384-+eoVPirEHy8XSrf7sRozx+2OTKCWm1qfVFWnQ7qiXW6vAb+GUXRw4gq7sU+hq6HG" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.js" integrity="sha384-TmUUNA9gRm9TspAqMh20CdxlcwkNFW3UyIOibSljonhpJ1UfGenJDyQvO/EbWwpW" crossorigin="anonymous"></script>
+<style>
+:root { --c-bg: #ffffff; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none; } }
+</style>
+</head>
+<body>
+<header><nav aria-label="주 메뉴"><a href="#">홈</a></nav></header>
+<main>
+  <h1>제목</h1>
+  <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+  <div class="swiper" id="hero"><div class="swiper-wrapper"><div class="swiper-slide">1</div></div></div>
+  <ul id="list"></ul>
+</main>
+<footer>푸터</footer>
+<script>
+const hero = new Swiper('#hero', { autoplay: { delay: 3000 } });
+const items = ['가', '나'];
+document.getElementById('list').innerHTML = items.map((item) => `<li><img src="data:,"> ${item}</li>`).join('');
+console.log('렌더 완료', hero);
+</script>
+</body>
+</html>

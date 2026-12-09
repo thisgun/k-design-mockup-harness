@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>색 리터럴이 새는 시안</title>
+<meta name="theme-color" content="#ffffff">
+<style>
+:root { --c-bg: #ffffff; --c-fg: #111111; --c-rgb: 20 20 20; }
+:root[data-theme="dark"] { --c-bg: #121212; --c-fg: #eeeeee; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-bg: #121212; } }
+[hidden] { display: none !important; }
+/* 허용: 주석 #abcdef red, 문자열, transparent, currentColor, var(), 이름 속성 */
+.ok-1 { content: "#123456 blue"; border-color: transparent; fill: currentColor; color: var(--c-fg, inherit); }
+.ok-2 { box-shadow: 0 1px 2px rgb(var(--c-rgb) / 0.2); animation: tan 1s; background: var(--c-red); }
+/* 오류가 되어야 하는 것 */
+.btn { color: #fff; }
+.card { background: rgba(0, 0, 0, 0.4); border: 1px solid hsl(200 50% 50%); }
+.named { outline-color: Red; }
+@media (min-width: 960px) { :root { --c-wide: #333333; } .wide { color: oklch(70% 0.1 200); } }
+@keyframes flash { from { background-color: gold; } }
+.nested { & .child { color: #0f0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none; } }
+</style>
+</head>
+<body>
+<header data-section="header"><nav aria-label="주 메뉴"><a href="#">홈</a></nav></header>
+<main>
+  <h1 style="color: #ff0000; margin: 0">제목</h1>
+  <svg viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" fill="#00ff00" stroke="none"/><path d="M0 0" stroke="navy"/><use href="#ico" fill="url(#grad)"/></svg>
+</main>
+<footer data-section="footer">푸터</footer>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.querySelector('main');
+  box.style.backgroundColor = '#000';
+  box.setAttribute('fill', 'white');
+  const tpl = `<span style="color: rgb(1, 2, 3)">가</span><svg><circle fill="#abc"/></svg>`;
+  void tpl;
+});
+</script>
+</body>
+</html>

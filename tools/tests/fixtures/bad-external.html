@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>외부 주소를 쓰는 시안</title>
+<link rel="stylesheet" href="http://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11.0.0/swiper-bundle.min.css" integrity="sha384-abc" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.js"></script>
+<script defer src="https://unpkg.com/some-lib@1.0.0/dist/lib.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/swiper@12.2.0/../../evil@1/x.js"></script>
+<style>
+@import url("https://fonts.example.com/css?family=Some");
+:root { --c-bg: #ffffff; }
+[hidden] { display: none !important; }
+.hero { background-image: url(https://images.example.com/hero.jpg); }
+.ok { background-image: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
+@media (prefers-reduced-motion: reduce) { * { transition: none; } }
+</style>
+</head>
+<body>
+<header data-section="header"><nav aria-label="주 메뉴"><a href="https://example.com/">바깥 링크는 허용</a></nav></header>
+<main>
+  <h1>제목</h1>
+  <img src="https://images.example.com/a.jpg" alt="">
+  <picture><source srcset="//images.example.com/b.webp 1x, https://images.example.com/b2.webp 2x"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt=""></picture>
+  <iframe src="https://maps.example.com/embed" title="지도"></iframe>
+  <div style="background: url(http://images.example.com/c.png)"></div>
+  <div class="swiper" data-slider="hero"><div class="swiper-wrapper"><div class="swiper-slide">1</div></div></div>
+</main>
+<footer data-section="footer">푸터</footer>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof Swiper === 'undefined') return;
+  // cssMode: true 는 주석이라 세지 않는다
+  new Swiper('.swiper', { cssMode: true, longSwipesRatio: 0.25 });
+});
+</script>
+</body>
+</html>

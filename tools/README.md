@@ -1,0 +1,152 @@
+# tools — 시안 자동 검사
+
+하네스가 만든 **단일 HTML 시안**을 사람 눈 없이 통과/실패로 판정한다. 같은 프롬프트(`evals/prompts.md`)로 여러 LLM이 만든 결과를 같은 잣대로 비교하려는 용도다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `check_html.py` | 명령줄 진입점, HTML 읽기, 정적 검사, 보고 |
+| `check_html_css.py` | CSS 주석·문자열 가리기, 중괄호 파서, 색 리터럴 찾기, JS 주석 지우기 |
+| `check_html_a11y.py` | 접근성 정적 검사(폼 레이블, 아이콘 이름, 스킵 링크, meta description) |
+| `check_html_typo.py` | 한글 타이포·AI 기본값 패턴 정적 검사(아래 「주의 (정적, 한글 타이포·AI 기본값 패턴)」) |
+| `check_html_browser.py` | `--browser` 검사(Playwright) |
+| `tests/` | pytest 시험과 합성 픽스처(`fixtures/good.html` 1개, `bad-*.html` 4개) |
+
+정적 검사는 파이썬 표준 라이브러리만 쓴다(3.10 이상). 브라우저 검사만 Playwright가 필요하다.
+
+## 사용법
+
+```
+python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <경로>]
+```
+
+- `--browser`: Playwright가 있으면 `file://`로 열어 동작을 본다. 없으면 브라우저 항목을 **미검증**으로 세고(오류 아님) 설치 방법을 한 줄 알려 준다. Swiper를 CDN에서 받으므로 인터넷이 필요하다.
+- `--json`: 첫 줄에 결과 JSON 한 줄(`errors`, `warnings`, `unverified`, `findings[]`; 각 항목에 `key`, `title`, `basis`, `message`, `details` 전부), 마지막 줄에 요약.
+- `--forbid-file`: 한 줄에 금지 단어 하나(빈 줄과 `#` 줄은 무시, 대소문자 무시). 레퍼런스 사이트명·상표처럼 시안에 나오면 안 되는 말을 적는다. **이 목록은 저장소에 올리지 않는다**(사이트명을 적게 되므로). `_workspace/`처럼 `.gitignore`된 곳에 둔다. 주지 않으면 이 검사는 건너뛰고 미검증 1개로 센다.
+
+**출력과 종료 코드**
+- 마지막 줄은 항상 `오류 N개, 주의 N개, 미검증 N개`다.
+- 접근성 검사(`form-label`, `icon-name`, `skip-link`)는 스크립트·스타일·주석과 `<template>` 안을 건너뛴다. 이유: 스크립트가 만들거나 복제한 뒤 이름을 채우는 요소는 정적으로 알 수 없어서 오탐이 되기 때문이다. 대신 스크립트가 만드는 요소의 이름은 이 도구가 확인하지 못한다.
+- 개수는 **실패한 검사 항목 수**다. 색 리터럴이 40곳이어도 오류 1개로 센다(위치는 세부 목록에 모두 있다). 모델끼리 비교할 때 한 가지 결함이 점수를 독차지하지 않게 하려는 것이다.
+- 종료 코드: 오류가 있으면 1, 없으면 0. 파일을 읽지 못하는 등 검사 자체를 못 하면 한 줄 이유를 출력하고 2.
+- `--browser` 없이 돌리면 브라우저 항목 8개가 미검증으로 남는다. 비교 표에는 `--browser --forbid-file`로 돌린 결과를 쓴다.
+
+출력 예(`tests/fixtures/bad-structure.html`, 브라우저 줄 생략):
+```
+[오류] <html lang="ko">: <html lang="ko">가 없습니다(지금: en).
+[오류] <h1> 정확히 1개: <h1>이 2개입니다. 정확히 1개여야 합니다.
+    - 17행
+    - 18행
+[주의] <dialog> 사이드메뉴(showModal): 모바일 사이드메뉴가 <dialog> + showModal()이 아닙니다.
+오류 8개, 주의 7개, 미검증 9개
+```
+
+## 검사 항목과 근거
+
+근거 약어: **FP** = `.claude/skills/html-from-prompt/SKILL.md`, **MB** = `.claude/skills/html-mockup-build/SKILL.md`, **C1~C12** = `evals/prompts.md` 공통 점검.
+
+### 오류 (정적, 14개 항목)
+| key | 판정 | 근거 |
+|---|---|---|
+| `lang` | `<html lang="ko">`(또는 `ko-*`)가 없음 | FP(한국어 시안), MB 접근성 |
+| `viewport` | `<meta name="viewport">`에 `width=device-width`가 없음 | MB 반응형, C6 |
+| `external` | `link`·`script`·`img`·`source`·`iframe`(+`video`·`audio`·`embed`·`object`·`track`·SVG `image`·`use`)의 `src`/`href`/`srcset`/`poster`/`data`와 CSS `url()`·`@import`가 http(s) 또는 `//`인데 허용 목록 밖. 허용: `https://cdn.jsdelivr.net/npm/swiper@12.2.0/…`의 `.css`·`.js`, `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@…`의 `.css`(쿼리·`..`·다른 호스트·http 불가). `a href`는 제외 | C1, FP 글꼴·Swiper 줄, MB 접근성·성능 |
+| `swiper-sri` | Swiper `link`/`script`에 `integrity`·`crossorigin`이 없거나, 12.2.0인데 해시가 FP에 적힌 값과 다름(틀린 해시는 브라우저가 Swiper를 막는다) | FP Swiper 줄 |
+| `css-mode` | 스크립트(주석 제외)에 `cssMode:`가 `false` 아닌 값 | C5, MB 슬라이더 옵션 원칙 |
+| `hidden-rule` | 전역(최상위 또는 `@layer` 안) `[hidden] { display: none !important; }`가 없음 | C12, FP, MB 슬라이더 |
+| `reduced-motion` | `prefers-reduced-motion`이 CSS(주석 제외)에도 JS에도 없음 | C12, MB 접근성·성능 |
+| `css-color` | `<style>`에서 토큰 블록 밖 선언 값의 색 리터럴. 토큰 블록 = 최상위(또는 `@layer`)의 `:root`, `:root[...]`, `:root:not(...)`, 그리고 `@media (prefers-color-scheme…)` 안의 같은 선택자. 색 리터럴 = `#hex`(3·4·6·8자리), `rgb(`·`rgba(`·`hsl(`·`hsla(`·`hwb(`·`lab(`·`lch(`·`oklab(`·`oklch(`·`color(`(단 첫 인자가 `var(`/`from var(`이면 허용), CSS 색 이름 148개. `transparent`·`currentColor`·`inherit`·`none`은 허용. 주석·문자열·`url()` 안은 무시 | C2, FP 단일 파일, MB 파일 구조 |
+| `inline-color` | 인라인 `style="…"`, SVG `fill`·`stroke`·`stop-color`·`flood-color`·`lighting-color` 속성, 스크립트가 만드는 `style="…"`·`fill="…"`·`setAttribute('fill'|'style', …)`·`.style.x = '…'`의 색 리터럴(`none`·`currentColor`·`url(#…)` 허용). `<meta name="theme-color">`는 검사하지 않음 | C2, FP(SVG는 CSS 클래스로 칠함) |
+| `local-address` | 파일 어디든(주석 포함) `localhost`, `127.0.0.`, `file:` | C1 |
+| `h1` | `<h1>`이 정확히 1개가 아님 | MB 접근성(시맨틱) |
+| `landmarks` | `header`·`nav`·`main`·`footer` 중 빠진 것 | MB 접근성, FP §5 ⑧ |
+| `lines` | 1,600줄 초과(1,200 초과는 주의) | FP 「1,200줄 이내 권장」 |
+| `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
+
+### 주의 (정적, 12개 항목)
+| key | 판정 | 근거 |
+|---|---|---|
+| `lines` | 1,200줄 초과 | FP |
+| `swiper-dcl` | 슬라이더 마크업(Swiper 클래스·`data-slider`·`slider`/`carousel` 클래스)이 있는데 `new Swiper`(또는 `new window.Swiper`)가 없거나, `addEventListener('DOMContentLoaded'`가 없음. 슬라이더가 없는 페이지는 통과(규칙이 "슬라이더가 있으면 Swiper"라는 조건부이기 때문) | C11, FP 스크립트 실행 순서 |
+| `swiper-guard` | `new Swiper`가 있는데 `typeof Swiper` 계열 가드가 없음 | C11, MB 슬라이더 초기화 시점 |
+| `theme-init` | `<head>`의 인라인 스크립트에 `data-theme`/`dataset.theme`가 없음 | C7, FP 테마 초기화 |
+| `theme-toggle` | 본문 스크립트에 `data-theme`를 바꾸는 코드가 없거나, 토글 버튼(`data-theme-toggle` 같은 `theme` 속성, aria-label·title·class에 다크/라이트/테마/dark/theme)이 없음 | C7, MB 다크모드 |
+| `inner-html` | `innerHTML`·`outerHTML`·`insertAdjacentHTML` | 사용자 보안 규칙(XSS) |
+| `console-log` | `console.log(` | 사용자 코드 리뷰 규칙 |
+| `img-alt` | `alt` 속성 없는 `<img>`(마크업과 스크립트 문자열) | MB 접근성 |
+| `form-label`(오류) | 레이블이 없는 `input`·`select`·`textarea`. 통과 조건은 `aria-label`·`aria-labelledby`·`title`, `label for`, `label` 안에 들어 있음. `hidden`·`submit`·`button`·`reset`·`image` 형식은 제외 | MB 접근성(웹 접근성 3.3.2) |
+| `icon-name`(오류) | 보이는 글자도 접근 가능한 이름도 없는 `button`·`a[href]`(아이콘만 있는 것). 안쪽 글자(`sr-only` 포함), `aria-label` 계열, 안쪽 `img`의 `alt`가 있으면 통과 | MB 접근성(웹 접근성 4.1.2) |
+| `skip-link`(주의) | 본문으로 건너뛰는 링크(`href="#id"`이고 글자·클래스에 skip/바로가기/건너뛰기)가 없거나 대상 id가 문서에 없음 | MB 접근성(웹 접근성 2.4.1) |
+| `meta-description`(주의) | 내용이 있는 `<meta name="description">`이 없음 | FP `<head>` 구성 |
+| `color-scheme`(주의) | `<style>` 어디에도 `color-scheme:` 선언이 없음(다크에서 스크롤바·선택 상자·체크가 밝게 남음) | C7, MB 다크모드 |
+| `small-text`(주의) | `font-size`가 숫자 하나로 12px(0.75rem) 미만. `var()`·`clamp()`·0은 판정하지 않음 | MB 접근성·성능(글자 크기 하한) |
+| `autoplay-pause` | `autoplay:`(false 제외)가 있는데 `autoplay.stop/start/pause/resume(` 호출도, 정지·재생·pause·play가 들어간 버튼 속성도 없음. 또는 `pause()/resume()`만 씀 | C10, MB 슬라이더(stop/start 이유) |
+| `data-section` | `data-section` 속성이 하나도 없음 | FP, MB 만드는 순서와 점검 |
+| `dialog-drawer` | `<dialog>` 요소나 `showModal(` 호출이 없음 | C6, MB 모바일 사이드메뉴 |
+| `long-swipes` | `new Swiper`가 있는데 `longSwipesRatio`가 없음 | MB 슬라이더 드래그 민감도 |
+
+### 주의 (정적, 한글 타이포·AI 기본값 패턴, 7개 항목)
+구현은 `check_html_typo.py`. 근거 약어: **KT** = `references/korean-typography.md`, **AT** = `references/ai-tells.md`(번호는 그 문서의 항목). 모두 `<style>`(주석·문자열 제외)만 보고, `var()`·`calc()`·`clamp()` 같은 동적 값은 판정하지 않는다.
+
+| key | 판정 | 근거 |
+|---|---|---|
+| `keep-all` | CSS 어디에도(토큰 블록 포함) `word-break: keep-all`이 없음 | KT 1절, AT KR-2 |
+| `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 모든 선택자가 한국어가 아닌 `:lang(…)`으로 좁혀진 규칙은 제외 | KT 4절, AT KR-3 |
+| `input-font-size` | `input`·`select`·`textarea` 선택자(속성 선택자·`.input` 같은 클래스·`::placeholder` 제외)의 `font-size`가 숫자 하나로 16px(1rem) 미만 | KT 3절(iOS 확대) |
+| `body-line-height` | `body`·`html`·`:root`·`p` 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.5 미만 | KT 2절, AT KR-5 |
+| `tell-gradient-text` | `background-clip: text`(`-webkit-` 포함)가 있음 | AT TY-3 |
+| `tell-eyebrow` | `text-transform: uppercase`와 양수 `letter-spacing`(0.08em·rem 이상 또는 1px 이상)을 함께 가진 선택자가 3개 이상(쉼표로 묶인 선택자는 따로 세고, 같은 선택자의 두 규칙에 나뉘어 있어도 센다) | AT TY-2·KR-4, KT 7절 |
+| `tell-emoji` | 화면 글자(스크립트·스타일·template·주석·태그 속성 제외, 문자 참조는 풀어서)에 이모지가 3개 이상. 이모지로 기본 표시되는 문자만 센다(×·›···★·✓ 같은 단순 기호는 제외, 뒤에 U+FE0F가 붙으면 셈). 결합 이모지·국기는 하나로 센다 | AT IC-1, `references/writing.md` 5절 |
+
+### 브라우저 (`--browser`, 8개 항목, 실패는 오류)
+폭 375·960·1024·1100·1440, 높이 900, 각 검사마다 새 컨텍스트로 `file://`을 연다.
+
+| key | 판정 | 근거 |
+|---|---|---|
+| `b-console` | 모든 검사 중 생긴 콘솔 `error`와 페이지 스크립트 예외 | C9 |
+| `b-overflow` | 다섯 폭에서 `document.documentElement.scrollWidth > innerWidth` | C6, FP §5 ⑤ |
+| `b-swiper` | `.swiper`가 없거나 `swiper-initialized`가 아닌 것이 있음 | C11, C5 |
+| `b-header` | 1440에서 스크롤 0일 때 `is-scrolled`가 없고, 600px 스크롤하면 생기고, 0으로 돌아오면 사라지는지(헤더 자신·조상·자손 중 하나에 붙으면 인정) | C3 |
+| `b-mega` | 1440에서 `header nav [data-mega]`(없으면 `aria-controls` 버튼) 첫 항목에 hover하면 `aria-expanded="true"`, 헤더 `is-mega-open`, 또는 `aria-controls` 패널이 보이는지 | C4 |
+| `b-drawer` | 375에서 보이는 `[aria-controls][aria-expanded]`(dialog를 가리키는 것 우선)를 누르면 `dialog[open]`, 왼쪽에 붙음, 딤 클릭으로 닫힘, Esc로 닫힘 | C6, MB 모바일 사이드메뉴 |
+| `b-reduced` | `reduced_motion="reduce"`에서 정지·재생·pause·play 버튼이 보이지 않는지 | C12 |
+| `b-dark` | 1440(라이트 설정)에서 다크 토글을 최대 두 번 눌러 `data-theme="dark"`가 되는지 | C7 |
+
+검사 도중 예외가 나거나 판정 조건이 안 맞으면(예: 페이지가 짧아 스크롤 불가) 그 항목만 미검증이 된다.
+
+### C1~C12 대응
+| 점검 | 이 도구 |
+|---|---|
+| C1 단일 파일·외부 라이브러리 | `external`, `local-address` |
+| C2 색 리터럴 | `css-color`, `inline-color` |
+| C3 투명→스크롤 헤더 | `b-header`(배경·글자색 변화 자체는 보지 않음) |
+| C4 메가메뉴 | `b-mega`(hover만; 키보드는 보지 않음) |
+| C5 드래그 | `css-mode`, `b-swiper`(실제 드래그는 보지 않음) |
+| C6 가로 넘침·사이드메뉴 | `viewport`, `dialog-drawer`, `b-overflow`, `b-drawer` |
+| C7 다크·대비 | `theme-init`, `theme-toggle`, `b-dark`(대비 4.5:1은 보지 않음) |
+| C8 실제 상표 | `forbid`(목록에 적은 것만) |
+| C9 콘솔 | `b-console` |
+| C10 일시정지 버튼 | `autoplay-pause` |
+| C11 Swiper 초기화 | `swiper-dcl`, `swiper-guard`, `swiper-sri`, `b-swiper` |
+| C12 움직임 줄이기 | `reduced-motion`, `hidden-rule`, `b-reduced` |
+
+## 시험
+
+```
+python -m pytest tools/tests -p no:cacheprovider          # 정적 검사 시험(1초 안팎)
+CHECK_HTML_BROWSER=1 python -m pytest tools/tests -p no:cacheprovider   # 실제 브라우저 시험 2개 추가(인터넷, 약 25초)
+python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest-cov가 있을 때
+```
+픽스처는 전부 합성이다. `evals/results/*`는 저장소에 올라가지 않으므로 시험에 쓰지 않는다. 실제 브라우저 시험은 `good.html`이 8개 항목을 모두 통과하고, 일부러 망가뜨린 사본이 8개 항목에서 모두 오류가 나는지 본다.
+
+## 한계 (이 도구가 통과시켜도 사람이 봐야 하는 것)
+
+- **숨겨서 감추기는 정적 검사로 못 잡는다.** `display: none`, `visibility: hidden`, `opacity: 0`, `overflow: hidden`(특히 `html`·`body`에 걸면 `b-overflow`도 통과한다), 화면 밖 위치로 문제를 가리는 것은 판정하지 않는다. 참고 키트처럼 이 속성들을 금지하면 정상 시안(닫힌 패널, 스크린리더 전용 글자)까지 오류가 되어서 넣지 않았다.
+- 시맨틱 검사는 태그가 있는지만 본다. 빈 `<nav>`나 보이지 않게 숨긴 `<h1>`도 통과한다.
+- 색 리터럴: `url(data:image/svg+xml,…fill='%23fff')`처럼 URL 안에 넣은 색, 문자열을 이어 붙여 만든 색(`'#' + hex`), 위에 적은 형태 밖의 JS 스타일 지정은 못 잡는다. 반대로 토큰 선택자를 `:root` 계열로만 인정하므로 `html[data-theme="dark"]`나 `[data-theme="dark"]`에 둔 토큰은 오류로 나온다(규칙 문서가 `:root`를 요구한다). 이름 값을 받는 속성(`animation`, `font`, `grid`, `counter` 등) 밖에서 색 이름과 같은 사용자 정의 이름을 쓰면 오탐한다.
+- 외부 주소: 스크립트가 실행 중 만드는 요청(`fetch`, 동적 `<script>`), `meta`의 `og:image` 같은 주소는 보지 않는다. 실제 요청은 `--browser`의 콘솔 오류로만 간접 확인된다.
+- `swiper-dcl`은 `DOMContentLoaded` 리스너가 있는지만 보고, `new Swiper`가 실제로 그 안에서 불리는지 호출 경로는 따라가지 않는다. `window.onload`만 쓴 시안은 동작해도 주의가 나온다.
+- 버튼 찾기(다크 토글, 일시정지, 햄버거, 메가메뉴 트리거)는 속성·글자 키워드와 `aria-*` 관행에 기댄다. 관행을 따르지 않은 시안은 기능이 있어도 "찾지 못함" 오류가 날 수 있다. 오류 메시지에 무엇을 찾았는지 적혀 있으니 의심되면 열어 본다.
+- 브라우저 검사가 보지 않는 것: 글자 대비(C7), 실제 마우스 드래그·터치 스와이프(C5), 메가메뉴 키보드 조작(C4), 헤더 배경·글자색 값(C3), 첫 화면 번쩍임, 프롬프트별 추가 점검(P1~P8), 디자인 품질. 창 높이는 900 하나뿐이다.
+- 인터넷이 없으면 Swiper를 받지 못해 `b-swiper`·`b-console` 등이 실패한다. 결과를 비교할 때 같은 환경에서 돌린다.
+- 금지 단어는 목록에 적은 낱말을 그대로 찾을 뿐이다. 목록에 없는 상표나 실제 주소·전화번호는 잡지 못한다.
+- 한글 타이포·패턴 검사는 CSS 선언의 모양만 본다. 글자 내용을 보지 않으므로 라틴 문자만 담긴 요소의 이탤릭도 `korean-italic`에 걸리고(`:lang(en)`으로 좁히면 빠진다), `font: italic …` 단축 속성, 인라인 `style`, 브라우저 기본 이탤릭(`em`·`i`)은 보지 않는다. `tell-eyebrow`는 한 클래스(`.eyebrow`)를 여러 섹션에 재사용하는 경우(선택자 1개)와 대문자가 아닌 영문·한글 라벨은 잡지 못한다. `tell-emoji`는 스크립트가 넣는 글자를 보지 않는다. 나머지 `ai-tells.md` 항목(레이아웃, 색, 카피)은 사람이 본다.

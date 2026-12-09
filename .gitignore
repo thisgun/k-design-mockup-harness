@@ -1,0 +1,18 @@
+# 레퍼런스 분석 결과·스크린샷·QA 증거 (레퍼런스 URL, 상표, 캡처가 들어 있으므로 올리지 않는다)
+_workspace/
+_workspace_*/
+
+# 하네스가 생성한 시안 산출물 (하네스 저장소에는 포함하지 않는다)
+index.html
+assets/
+
+# 내 사이트 로컬 주소 대응표와 레퍼런스 원본 분석, 평가 실행 결과
+references/local.md
+references/raw/
+evals/results/
+
+# 도구 캐시
+.impeccable/
+__pycache__/
+*.pyc
+.pytest_cache/
