@@ -115,6 +115,18 @@ LLM 판정 파일: evals/results/judged-model-a-p03.json
 
 ## 모델 비교 방법
 
+**준비**
+- 시나리오: `p01-beauty-shop`(쇼핑몰), `p03-dental`(치과), `p09-tax`(세무), `p12-garden`(식물원), `p13-concert`(음악회). 프롬프트는 `evals/scenarios/<id>/prompt.md`에 있다.
+- Claude Code가 아닌 도구에서 시험하려면 먼저 하네스를 내보낸다. `--dry-run`으로 확인한 뒤 실행한다. 스킬 4개와 `references/`, `tools/`, `evals/`가 복사되고 경로가 바뀐다. 서브에이전트가 없는 도구에서는 `html-from-prompt`만 쓴다. 자세한 옵션과 한계는 `tools/EXPORT.md`를 본다.
+  ```
+  python tools/export_skills.py <빈 작업 폴더> --dry-run
+  python tools/export_skills.py <빈 작업 폴더>
+  ```
+- 도구별 스킬 폴더 규칙(`.agents/skills/` 등)은 저자가 직접 확인하지 못했다. 쓰는 도구의 문서로 확인한다.
+- **가장 빠른 시작**: 모델 하나에 `p03-dental`을 3번 돌려 아래 2단계까지만 해도, 오류·주의 수를 「모델 비교 기록」의 Opus 행과 바로 비교할 수 있다.
+
+**절차**
+
 1. 모델에 `.claude/`와 `references/`를 주고 `html-from-prompt` 스킬로 시나리오의 `prompt.md` 본문을 처리하게 한다. 시나리오의 `runs`(기본 3)번 새 대화에서 반복한다. 결과는 `evals/results/{모델}-{시나리오id}-{n}.html`로 저장한다.
 2. 모델마다 코드 판정을 돌린다. 비교 표에는 같은 환경(인터넷, Playwright)에서 `--browser`로 돌린 결과를 쓴다.
    ```
@@ -125,6 +137,12 @@ LLM 판정 파일: evals/results/judged-model-a-p03.json
 5. 기준마다 통과율(JSON의 `graders[].pass_rate`)을 모델별로 나란히 적는다. 한 번의 실행이 아니라 통과율을 보는 이유: 같은 프롬프트라도 결과가 매번 달라서, 한 번 통과는 우연일 수 있기 때문이다. 가중 점수는 `weight`로 가중 평균한 값이다(`weighted_code_score`는 코드 판정 기준만, `weighted_score`는 llm 판정까지).
 6. regex 기준이 실패하면 세부 목록의 앞뒤 문맥을 보고 오탐인지 확인한다(아래 한계).
 7. 아래 「모델 비교 기록」 표에 한 줄을 더한다.
+
+**주의**
+- 모든 모델에 **같은 버전의 검사 도구**를 쓴다. 중간에 `tools/`가 바뀌면 이전 결과물도 새 도구로 다시 돌린다.
+- `--judgments`에 주는 파일 목록은 `--judge-out` 때와 **같은 순서**여야 한다. 판정 파일의 `file`은 파일 이름만 대조한다.
+- 판정 JSON의 PASS/FAIL은 질을 검사하지 않고 그대로 합쳐진다. `reason`을 한두 개 직접 읽어 판정자가 루브릭을 제대로 적용했는지 확인한다.
+- 같은 시나리오를 모델당 3번 돌린다. 한 번의 결과는 우연일 수 있다.
 
 ## 모델 비교 기록
 
