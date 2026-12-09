@@ -1,11 +1,12 @@
 """평가 시나리오 채점 실행기. 같은 프롬프트로 만든 단일 HTML 결과를 시나리오의 채점 기준으로 채점한다.
 
   python evals/run_eval.py <시나리오id> <결과.html> [<결과2.html> ...] [--browser] [--json] [--judge-out <경로>]
+                           [--judgments <판정.json>]
 
 - 파일 하나가 실행(run) 한 번이다. 채점 기준마다 실행 전체의 통과율을 낸다.
-- 채점 기준 종류: tool(tools/check_html.py 판정), regex(정규식), llm(사람·LLM 판정 필요로 모으기만 함).
-- 종료 코드: 코드 판정 기준(tool, regex)이 하나라도 실패하면 1, 아니면 0, 입력 오류는 2.
-- 마지막 줄: `코드 판정 통과 N/M, 판정 필요 K` (N/M은 기준×실행 쌍의 수, K는 llm 기준×실행 쌍의 수).
+- 채점 기준 종류: tool(tools/check_html.py 판정), regex(정규식), llm(사람·LLM 판정. --judgments로 답을 받으면 합산).
+- 종료 코드: 코드 판정 기준(tool, regex)이 하나라도 실패하면 1, 아니면 0, 입력 오류는 2. LLM 판정 실패는 넣지 않는다.
+- 마지막 줄: `코드 판정 통과 N/M, LLM 판정 통과 K/L, 판정 필요 R` (모두 기준×실행 쌍의 수).
 파이썬 표준 라이브러리만 쓴다(머리말은 직접 파싱한다).
 """
 from __future__ import annotations
@@ -14,7 +15,7 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from types import MappingProxyType
@@ -26,6 +27,7 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 import check_html as ch  # noqa: E402
 import check_html_browser as cb  # noqa: E402
+import judgments as jd  # noqa: E402
 
 PASS, FAIL, JUDGE = "pass", "fail", "needs_judgment"
 STATUS_LABEL = {PASS: "통과", FAIL: "실패", JUDGE: "판정 필요"}
@@ -361,6 +363,18 @@ def grade(grader: Grader, html: str, findings_for: Callable[[bool], tuple], cli_
     return Outcome(grader.id, grader.type, JUDGE, grader.description or "사람·LLM 판정이 필요합니다.")
 
 
+def apply_verdict(outcome: Outcome, verdict: jd.Verdict | None) -> Outcome:
+    """판정 파일에 답이 있는 llm 기준의 "판정 필요"를 통과·실패로 바꾼다."""
+    if verdict is None or outcome.status != JUDGE:
+        return outcome
+    status = PASS if verdict.passed else FAIL
+    return Outcome(outcome.grader_id, outcome.grader_type, status, f"판정자: {verdict.reason or '(이유 없음)'}")
+
+
+Verdicts = Mapping[tuple[int, str], jd.Verdict]
+NO_VERDICTS: Verdicts = MappingProxyType({})
+
+
 @dataclass(frozen=True)
 class RunResult:
     index: int
@@ -368,7 +382,8 @@ class RunResult:
     outcomes: tuple[Outcome, ...]
 
 
-def evaluate_run(scenario: Scenario, index: int, path: Path, cli_browser: bool) -> RunResult:
+def evaluate_run(scenario: Scenario, index: int, path: Path, cli_browser: bool,
+                 verdicts: Verdicts = NO_VERDICTS) -> RunResult:
     if not path.is_file():
         raise EvalInputError(f"결과 HTML 파일이 없습니다: {path}")
     html = read_source(path, "결과 HTML")
@@ -379,7 +394,8 @@ def evaluate_run(scenario: Scenario, index: int, path: Path, cli_browser: bool) 
             memo[browser] = check_html_findings(path, html, browser)
         return memo[browser]
 
-    outcomes = tuple(grade(grader, html, findings_for, cli_browser) for grader in scenario.graders)
+    outcomes = tuple(apply_verdict(grade(grader, html, findings_for, cli_browser), verdicts.get((index, grader.id)))
+                     for grader in scenario.graders)
     return RunResult(index, path, outcomes)
 
 
@@ -389,12 +405,25 @@ def evaluate_run(scenario: Scenario, index: int, path: Path, cli_browser: bool) 
 class GraderSummary:
     grader: Grader
     passed: int
-    code_total: int
+    judged: int  # 통과·실패가 정해진 실행 수(코드 판정이거나, llm이면 판정 파일에 답이 있는 실행)
     needs_judgment: int
 
     @property
     def pass_rate(self) -> float | None:
-        return self.passed / self.code_total if self.code_total else None
+        return self.passed / self.judged if self.judged else None
+
+
+@dataclass(frozen=True)
+class Counts:
+    code_passed: int
+    code_total: int
+    llm_passed: int
+    llm_total: int
+    needs_judgment: int
+
+
+def is_code_outcome(outcome: Outcome) -> bool:
+    return outcome.grader_type in CODE_TYPES
 
 
 @dataclass(frozen=True)
@@ -402,6 +431,7 @@ class Report:
     scenario: Scenario
     runs: tuple[RunResult, ...]
     browser: bool
+    judgments: Path | None = None
 
     def outcomes(self) -> list[Outcome]:
         return [outcome for run in self.runs for outcome in run.outcomes]
@@ -416,29 +446,40 @@ class Report:
             ))
         return tuple(rows)
 
-    def counts(self) -> tuple[int, int, int]:
-        outcomes = self.outcomes()
-        code = [o for o in outcomes if o.status in (PASS, FAIL)]
-        return sum(1 for o in code if o.status == PASS), len(code), sum(1 for o in outcomes if o.status == JUDGE)
+    def counts(self) -> Counts:
+        decided = [o for o in self.outcomes() if o.status in (PASS, FAIL)]
+        code = [o for o in decided if is_code_outcome(o)]
+        llm = [o for o in decided if not is_code_outcome(o)]
+        return Counts(
+            sum(1 for o in code if o.status == PASS), len(code), sum(1 for o in llm if o.status == PASS), len(llm),
+            sum(1 for o in self.outcomes() if o.status == JUDGE),
+        )
+
+    def weighted_score(self, code_only: bool) -> float | None:
+        """판정이 난 기준의 통과율을 weight로 가중 평균한다. 판정 필요만 있는 기준은 빠진다."""
+        rows = [row for row in self.summaries()
+                if row.pass_rate is not None and (row.grader.is_code or not code_only)]
+        return jd.weighted_mean((row.grader.weight, row.pass_rate) for row in rows)
 
     def weighted_code_score(self) -> float | None:
-        rows = [row for row in self.summaries() if row.pass_rate is not None]
-        total = sum(row.grader.weight for row in rows)
-        return sum(row.grader.weight * row.pass_rate for row in rows) / total if total else None
+        return self.weighted_score(code_only=True)
 
     @property
     def has_failure(self) -> bool:
-        return any(o.status == FAIL for o in self.outcomes())
+        return any(o.status == FAIL and is_code_outcome(o) for o in self.outcomes())
 
 
-def evaluate(scenario: Scenario, files: list[Path], cli_browser: bool) -> Report:
-    runs = tuple(evaluate_run(scenario, index, path, cli_browser) for index, path in enumerate(files, start=1))
-    return Report(scenario, runs, cli_browser)
+def evaluate(scenario: Scenario, files: list[Path], cli_browser: bool,
+             verdicts: Verdicts = NO_VERDICTS, judgments: Path | None = None) -> Report:
+    runs = tuple(evaluate_run(scenario, index, path, cli_browser, verdicts)
+                 for index, path in enumerate(files, start=1))
+    return Report(scenario, runs, cli_browser, judgments)
 
 
 def summary_line(report: Report) -> str:
-    passed, total, judge = report.counts()
-    return f"코드 판정 통과 {passed}/{total}, 판정 필요 {judge}"
+    c = report.counts()
+    return (f"코드 판정 통과 {c.code_passed}/{c.code_total}, LLM 판정 통과 {c.llm_passed}/{c.llm_total}, "
+            f"판정 필요 {c.needs_judgment}")
 
 
 # ── 출력 ──
@@ -453,9 +494,11 @@ def header_lines(report: Report) -> list[str]:
     lines = [
         f"시나리오 {scenario.id}: {scenario.description}",
         f"기대 카드: {scenario.expected_card or '없음'} | 업종: {scenario.industry or '-'} | "
-        f"채점 기준 {len(scenario.graders)}개(코드 판정 {code}, 판정 필요 {len(scenario.graders) - code}) | "
+        f"채점 기준 {len(scenario.graders)}개(코드 판정 {code}, LLM 판정 {len(scenario.graders) - code}) | "
         f"브라우저 검사: {'켬' if report.browser else '끔'}",
     ]
+    if report.judgments:
+        lines.append(f"LLM 판정 파일: {report.judgments}")
     if len(report.runs) != scenario.runs:
         lines.append(f"안내: 이 시나리오는 같은 프롬프트로 {scenario.runs}회 실행을 권장합니다. 받은 파일은 {len(report.runs)}개입니다.")
     return lines
@@ -472,15 +515,23 @@ def run_lines(run: RunResult) -> list[str]:
     return lines
 
 
+def row_result(row: GraderSummary) -> str:
+    parts = [f"{row.passed}/{row.judged} ({percent(row.pass_rate)})"] if row.judged or row.grader.is_code else []
+    if row.needs_judgment:
+        parts.append(f"판정 필요 {row.needs_judgment}")
+    return ", ".join(parts)
+
+
 def table_lines(report: Report) -> list[str]:
     lines = ["── 채점 기준별 통과율"]
     for row in report.summaries():
         grader = row.grader
-        result = (f"{row.passed}/{row.code_total} ({percent(row.pass_rate)})" if grader.is_code
-                  else f"판정 필요 {row.needs_judgment}")
-        lines.append(f"  {grader.id:<22} {grader.type:<5} 가중치 {grader.weight:g}  {result}")
-    score = report.weighted_code_score()
-    lines.append(f"가중 점수(코드 판정 기준만): {percent(score) if score is not None else '코드 판정 기준 없음'}")
+        lines.append(f"  {grader.id:<22} {grader.type:<5} 가중치 {grader.weight:g}  {row_result(row)}")
+    code_score, score = report.weighted_code_score(), report.weighted_score(code_only=False)
+    pending = report.counts().needs_judgment
+    lines.append(f"가중 점수(코드 판정 기준만): {percent(code_score) if code_score is not None else '코드 판정 기준 없음'}")
+    lines.append(f"가중 점수(전체, 판정이 난 기준): {percent(score) if score is not None else '판정이 난 기준 없음'}"
+                 + (f" (판정 필요 {pending}건은 빠짐)" if pending else ""))
     return lines
 
 
@@ -498,10 +549,9 @@ def outcome_json(outcome: Outcome) -> dict:
 
 def report_json(report: Report) -> dict:
     scenario = report.scenario
-    passed, total, judge = report.counts()
     graders = [
         {"id": row.grader.id, "type": row.grader.type, "weight": row.grader.weight,
-         "description": row.grader.description, "passed": row.passed, "code_total": row.code_total,
+         "description": row.grader.description, "passed": row.passed, "judged": row.judged,
          "pass_rate": row.pass_rate, "needs_judgment": row.needs_judgment}
         for row in report.summaries()
     ]
@@ -510,8 +560,10 @@ def report_json(report: Report) -> dict:
     return {
         "scenario": scenario.id, "description": scenario.description, "expected_card": scenario.expected_card,
         "industry": scenario.industry, "recommended_runs": scenario.runs, "browser": report.browser,
-        "summary": {"code_passed": passed, "code_total": total, "needs_judgment": judge},
-        "weighted_code_score": report.weighted_code_score(), "graders": graders, "runs": runs,
+        "judgments": str(report.judgments) if report.judgments else None,
+        "summary": asdict(report.counts()),
+        "weighted_code_score": report.weighted_code_score(), "weighted_score": report.weighted_score(code_only=False),
+        "graders": graders, "runs": runs,
     }
 
 
@@ -589,17 +641,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--browser", action="store_true", help="browser: true인 tool 기준에서 브라우저 검사를 켠다")
     parser.add_argument("--json", action="store_true", help="첫 줄에 결과 JSON(한 줄), 마지막 줄에 요약")
     parser.add_argument("--judge-out", type=Path, help="llm 기준의 판정 요청 프롬프트를 쓸 파일")
+    parser.add_argument("--judgments", type=Path, help="판정자의 JSON 답(--judge-out의 답 형식). llm 기준 점수에 합친다")
     return parser
+
+
+def read_verdicts(scenario: Scenario, path: Path | None, files: list[Path]) -> Verdicts:
+    if path is None:
+        return NO_VERDICTS
+    return jd.read_judgments(path, scenario.id, {g.id: g.type for g in scenario.graders}, files)
 
 
 def main(argv: list[str] | None = None, evals_root: Path | None = None) -> int:
     args = build_parser().parse_args(argv)
     root = evals_root or EVALS_DIR
     try:
-        report = evaluate(load_scenario(root, args.scenario), args.files, args.browser)
+        scenario = load_scenario(root, args.scenario)
+        verdicts = read_verdicts(scenario, args.judgments, args.files)
+        report = evaluate(scenario, args.files, args.browser, verdicts, args.judgments)
         if args.judge_out:
             write_judge_prompt(report, args.judge_out, root.parent)
-    except EvalInputError as error:
+    except (EvalInputError, jd.JudgmentError) as error:
         print(error)
         print("채점을 하지 못했습니다(종료 코드 2).")
         return 2

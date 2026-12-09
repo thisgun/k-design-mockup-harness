@@ -8,6 +8,7 @@
 | `check_html_css.py` | CSS 주석·문자열 가리기, 중괄호 파서, 색 리터럴 찾기, JS 주석 지우기 |
 | `check_html_a11y.py` | 접근성 정적 검사(폼 레이블, 아이콘 이름, 스킵 링크, meta description) |
 | `check_html_typo.py` | 한글 타이포·AI 기본값 패턴 정적 검사(아래 「주의 (정적, 한글 타이포·AI 기본값 패턴)」) |
+| `check_html_classes.py` | 마크업 클래스 색인(클래스를 가진 요소의 태그·글자 내용), 단순 클래스·주어 선택자 해석. `korean-italic`·`tell-eyebrow`가 쓴다 |
 | `check_html_browser.py` | `--browser` 검사(Playwright) |
 | `tests/` | pytest 시험과 합성 픽스처(`fixtures/good.html` 1개, `bad-*.html` 4개) |
 
@@ -59,13 +60,13 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `local-address` | 파일 어디든(주석 포함) `localhost`, `127.0.0.`, `file:` | C1 |
 | `h1` | `<h1>`이 정확히 1개가 아님 | MB 접근성(시맨틱) |
 | `landmarks` | `header`·`nav`·`main`·`footer` 중 빠진 것 | MB 접근성, FP §5 ⑧ |
-| `lines` | 1,600줄 초과(1,200 초과는 주의) | FP 「1,200줄 이내 권장」 |
+| `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 이내 권장」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
 ### 주의 (정적, 12개 항목)
 | key | 판정 | 근거 |
 |---|---|---|
-| `lines` | 1,200줄 초과 | FP |
+| `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
 | `swiper-dcl` | 슬라이더 마크업(Swiper 클래스·`data-slider`·`slider`/`carousel` 클래스)이 있는데 `new Swiper`(또는 `new window.Swiper`)가 없거나, `addEventListener('DOMContentLoaded'`가 없음. 슬라이더가 없는 페이지는 통과(규칙이 "슬라이더가 있으면 Swiper"라는 조건부이기 때문) | C11, FP 스크립트 실행 순서 |
 | `swiper-guard` | `new Swiper`가 있는데 `typeof Swiper` 계열 가드가 없음 | C11, MB 슬라이더 초기화 시점 |
 | `theme-init` | `<head>`의 인라인 스크립트에 `data-theme`/`dataset.theme`가 없음 | C7, FP 테마 초기화 |
@@ -90,11 +91,11 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | key | 판정 | 근거 |
 |---|---|---|
 | `keep-all` | CSS 어디에도(토큰 블록 포함) `word-break: keep-all`이 없음 | KT 1절, AT KR-2 |
-| `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 모든 선택자가 한국어가 아닌 `:lang(…)`으로 좁혀진 규칙은 제외 | KT 4절, AT KR-3 |
+| `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 쉼표로 묶인 모든 선택자가 라틴 전용인 규칙은 제외. 라틴 전용 = 한국어가 아닌 `:lang(…)`으로 좁혀졌거나, 단순 클래스(`.name`, `tag.name`)이고 문서에 그 요소가 있으며 그 요소들의 글자(자손 포함, 스크립트·주석 제외)에 한글(가-힣)이 하나도 없음(로고 글자 "T" 같은 경우). 요소가 없거나 선택자가 복잡하면(자손·의사 클래스·여러 클래스) 기존대로 걸린다 | KT 4절, AT KR-3 |
 | `input-font-size` | `input`·`select`·`textarea` 선택자(속성 선택자·`.input` 같은 클래스·`::placeholder` 제외)의 `font-size`가 숫자 하나로 16px(1rem) 미만 | KT 3절(iOS 확대) |
 | `body-line-height` | `body`·`html`·`:root`·`p` 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.5 미만 | KT 2절, AT KR-5 |
 | `tell-gradient-text` | `background-clip: text`(`-webkit-` 포함)가 있음 | AT TY-3 |
-| `tell-eyebrow` | `text-transform: uppercase`와 양수 `letter-spacing`(0.08em·rem 이상 또는 1px 이상)을 함께 가진 선택자가 3개 이상(쉼표로 묶인 선택자는 따로 세고, 같은 선택자의 두 규칙에 나뉘어 있어도 센다) | AT TY-2·KR-4, KT 7절 |
+| `tell-eyebrow` | `text-transform: uppercase`와 양수 `letter-spacing`(0.08em·rem 이상 또는 1px 이상)을 함께 가진 선택자가 3개 이상(쉼표로 묶인 선택자는 따로 세고, 같은 선택자의 두 규칙에 나뉘어 있어도 센다), 또는 그 선택자들의 주어(마지막 복합 선택자의 태그·클래스)에 맞는 마크업 요소가 3개 이상(`.eyebrow` 하나를 모든 섹션에 붙인 경우. 한 요소는 한 번만 센다) | AT TY-2·KR-4, KT 7절 |
 | `tell-emoji` | 화면 글자(스크립트·스타일·template·주석·태그 속성 제외, 문자 참조는 풀어서)에 이모지가 3개 이상. 이모지로 기본 표시되는 문자만 센다(×·›···★·✓ 같은 단순 기호는 제외, 뒤에 U+FE0F가 붙으면 셈). 결합 이모지·국기는 하나로 센다 | AT IC-1, `references/writing.md` 5절 |
 
 ### 브라우저 (`--browser`, 8개 항목, 실패는 오류)
@@ -149,4 +150,7 @@ python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest
 - 브라우저 검사가 보지 않는 것: 글자 대비(C7), 실제 마우스 드래그·터치 스와이프(C5), 메가메뉴 키보드 조작(C4), 헤더 배경·글자색 값(C3), 첫 화면 번쩍임, 프롬프트별 추가 점검(P1~P8), 디자인 품질. 창 높이는 900 하나뿐이다.
 - 인터넷이 없으면 Swiper를 받지 못해 `b-swiper`·`b-console` 등이 실패한다. 결과를 비교할 때 같은 환경에서 돌린다.
 - 금지 단어는 목록에 적은 낱말을 그대로 찾을 뿐이다. 목록에 없는 상표나 실제 주소·전화번호는 잡지 못한다.
-- 한글 타이포·패턴 검사는 CSS 선언의 모양만 본다. 글자 내용을 보지 않으므로 라틴 문자만 담긴 요소의 이탤릭도 `korean-italic`에 걸리고(`:lang(en)`으로 좁히면 빠진다), `font: italic …` 단축 속성, 인라인 `style`, 브라우저 기본 이탤릭(`em`·`i`)은 보지 않는다. `tell-eyebrow`는 한 클래스(`.eyebrow`)를 여러 섹션에 재사용하는 경우(선택자 1개)와 대문자가 아닌 영문·한글 라벨은 잡지 못한다. `tell-emoji`는 스크립트가 넣는 글자를 보지 않는다. 나머지 `ai-tells.md` 항목(레이아웃, 색, 카피)은 사람이 본다.
+- 한글 타이포·패턴 검사는 주로 CSS 선언의 모양을 보고, 마크업은 정적 요소의 클래스와 글자만 본다. 스크립트가 만들거나 `textContent`로 채우는 요소는 보지 않는다.
+- `korean-italic`: 글자 내용으로 빼 주는 것은 단순 클래스 선택자뿐이다. `.logo .mark`처럼 복잡한 선택자는 라틴 글자만 담겨도 걸린다(`:lang(en)`으로 좁히거나 단순 클래스로 쓰면 빠진다). 반대로 정적 요소는 라틴 글자뿐인데 스크립트가 나중에 한글을 넣는 클래스는 놓친다. `font: italic …` 단축 속성, 인라인 `style`, 브라우저 기본 이탤릭(`em`·`i`)은 보지 않는다.
+- `tell-eyebrow`: `text-transform: uppercase` + 양수 자간 규칙만 본다. 대문자로 직접 쓴 영문(`NEW`), 대소문자 섞인 영문 라벨(`Best Seller`), 자간이 좁은 라벨, 한글 라벨은 잡지 못한다. 요소 수는 정적 마크업만 세므로 데이터 배열로 렌더한 라벨은 세지 않는다. 주어 선택자의 클래스·태그만 맞추므로 `.dark .eyebrow`처럼 조상 조건이 붙은 규칙은 그 조상 밖의 `.eyebrow`까지 센다.
+- `tell-emoji`는 스크립트가 넣는 글자를 보지 않는다. 나머지 `ai-tells.md` 항목(레이아웃, 색, 카피)은 사람이 본다.

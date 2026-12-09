@@ -350,7 +350,8 @@ class TestMain:
         html = write(tmp_path / "a.html", good_html())
         code, lines = run_cli(capsys, ["s1", str(html)], root)
         assert code == 0
-        assert lines[-1] == "코드 판정 통과 1/1, 판정 필요 1"
+        # 요약 줄에 LLM 판정 칸이 생겼다. --judgments가 없으면 LLM 판정은 0/0이고 llm 기준은 모두 판정 필요로 남는다.
+        assert lines[-1] == "코드 판정 통과 1/1, LLM 판정 통과 0/0, 판정 필요 1"
 
     def test_failure_exit_one_and_pass_rate(self, tmp_path, capsys):
         root = make_evals(tmp_path, {"no-word.md": REGEX_NOT, "judge.md": LLM})
@@ -358,7 +359,7 @@ class TestMain:
         dirty = write(tmp_path / "b.html", with_main_text(good_html(), "<p>최고</p>"))
         code, lines = run_cli(capsys, ["s1", str(clean), str(dirty)], root)
         assert code == 1
-        assert lines[-1] == "코드 판정 통과 1/2, 판정 필요 2"
+        assert lines[-1] == "코드 판정 통과 1/2, LLM 판정 통과 0/0, 판정 필요 2"  # 새 요약 형식(LLM 칸 추가)
         assert any("no-word" in line and "1/2" in line and "50%" in line for line in lines)
 
     def test_runs_notice(self, tmp_path, capsys):
@@ -374,13 +375,16 @@ class TestMain:
         payload = json.loads(lines[0])
         assert code == 1
         assert payload["scenario"] == "s1"
-        assert payload["summary"] == {"code_passed": 0, "code_total": 1, "needs_judgment": 1}
+        # summary에 LLM 판정 수(llm_passed, llm_total)가 더해졌다. 판정 파일이 없으니 0이다.
+        assert payload["summary"] == {"code_passed": 0, "code_total": 1, "llm_passed": 0, "llm_total": 0,
+                                      "needs_judgment": 1}
+        assert payload["judgments"] is None
         graders = {item["id"]: item for item in payload["graders"]}
         assert graders["no-word"]["pass_rate"] == 0.0
         assert graders["judge"]["needs_judgment"] == 1
         run = payload["runs"][0]
         assert {o["grader"]: o["status"] for o in run["outcomes"]} == {"no-word": "fail", "judge": "needs_judgment"}
-        assert lines[-1] == "코드 판정 통과 0/1, 판정 필요 1"
+        assert lines[-1] == "코드 판정 통과 0/1, LLM 판정 통과 0/0, 판정 필요 1"  # 새 요약 형식(LLM 칸 추가)
 
     def test_weighted_score_in_json(self, tmp_path, capsys):
         heavy = REGEX_NOT.replace("type: regex", "type: regex\nweight: 3")
@@ -452,4 +456,4 @@ class TestMain:
         assert statuses["check-html"] in ("pass", "fail")
         assert statuses["first-screen"] == "needs_judgment"
         assert code == (1 if "fail" in statuses.values() else 0)
-        assert re.fullmatch(r"코드 판정 통과 [12]/2, 판정 필요 5", lines[-1])
+        assert re.fullmatch(r"코드 판정 통과 [12]/2, LLM 판정 통과 0/0, 판정 필요 5", lines[-1])  # 새 요약 형식

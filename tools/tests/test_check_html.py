@@ -106,11 +106,18 @@ def test_bad_scripts_fixture_reports_all_script_warnings():
 
 # ── 항목별 경계 ──
 
-@pytest.mark.parametrize("extra, expected", [(1200, None), (1201, ch.WARN), (1601, ch.ERROR)])
+# 한도를 1,200/1,600에서 1,500/2,000으로 올렸다. 낮은 한도 때문에 생성 에이전트가 여러 줄을 한 줄에 몰아 써서
+# 읽기 어려운 시안이 나왔기 때문이다(html-from-prompt도 같은 값으로 고쳤다).
+@pytest.mark.parametrize("extra, expected", [(1200, None), (1500, None), (1501, ch.WARN), (2000, ch.WARN), (2001, ch.ERROR)])
 def test_line_limits(extra, expected):
     text = "<p></p>\n" * extra
     found = [item for item in ch.check_lines(ch.parse_document(text))]
     assert (found[0].level if found else None) == expected
+
+
+def test_line_limit_basis_quotes_the_same_numbers():
+    assert (ch.SOFT_LINE_LIMIT, ch.HARD_LINE_LIMIT) == (1500, 2000)
+    assert "1,500" in ch.CHECKS["lines"].basis and "2,000" in ch.CHECKS["lines"].basis
 
 
 def test_lang_accepts_regional_korean_and_reports_missing_html():

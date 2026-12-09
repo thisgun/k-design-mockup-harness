@@ -95,6 +95,37 @@ def test_italic_on_mixed_selector_list_is_warning():
     assert warned(with_css(".en:lang(en), .quote { font-style: italic; }"), "korean-italic")
 
 
+def italic_page(selector: str, markup: str) -> str:
+    """good.html에 이탤릭 규칙 하나와 마크업 한 조각을 함께 덧붙인다."""
+    return with_css(f"{selector} {{ font-style: italic; }}").replace("</main>", markup + "</main>")
+
+
+@pytest.mark.parametrize("selector, markup", [
+    (".mark", '<span class="mark">한글 강조</span>'),
+    (".mark", '<span class="mark">T</span><span class="mark">대표</span>'),  # 요소 하나라도 한글이면
+    (".mark", '<span class="mark"><b>Logo</b> 로고</span>'),  # 자손 글자도 본다
+    (".mark", ""),  # 요소가 없음(스크립트가 만들 수도 있다)
+    ("span.mark", '<p class="mark">T</p>'),  # 그 태그의 요소가 없음
+    (".logo .mark", '<span class="logo"><span class="mark">T</span></span>'),  # 복잡한 선택자
+    (".mark.alt", '<span class="mark alt">T</span>'),
+    (".mark::after", '<span class="mark">T</span>'),
+    (".mark, .quote", '<span class="mark">T</span>'),  # 묶인 선택자 중 .quote는 요소가 없음
+])
+def test_italic_on_korean_missing_or_complex_class_is_warning(selector, markup):
+    assert warned(italic_page(selector, markup), "korean-italic"), (selector, markup)
+
+
+@pytest.mark.parametrize("selector, markup", [
+    (".mark", '<span class="mark" aria-hidden="true">T</span>'),  # 로고 글자 한 자
+    ("span.mark", '<span class="logo-box mark">T</span><span class="mark">&amp; Co. 2026</span>'),
+    (".mark, .en:lang(en)", '<span class="mark">T</span>'),
+    (".mark", '<span class="mark">T<script>const s = "한글";</script></span>'),  # 스크립트는 글자 내용이 아니다
+    (".mark", '<span class="mark"><!-- 한글 주석 -->No. 1</span>'),
+])
+def test_italic_on_class_whose_elements_have_no_hangul_passes(selector, markup):
+    assert not warned(italic_page(selector, markup), "korean-italic"), (selector, markup)
+
+
 # ── input-font-size ──
 
 @pytest.mark.parametrize("rule", [
@@ -208,6 +239,47 @@ def test_eyebrow_counts_comma_selectors_split_rules_and_px(css):
 ])
 def test_fewer_than_three_or_weak_tracking_passes(css):
     assert not warned(with_css(css), "tell-eyebrow"), css
+
+
+EYEBROW_RULE = ".eyebrow { text-transform: uppercase; letter-spacing: 0.14em; }"
+
+
+def labels(count: int, classes: str = "eyebrow") -> str:
+    return "".join(f'<p class="{classes}">Section {n}</p>' for n in range(count))
+
+
+def eyebrow_page(rule: str, markup: str) -> str:
+    return with_css(rule).replace("</main>", markup + "</main>")
+
+
+def test_one_eyebrow_class_reused_on_three_elements_is_warning():
+    # 선택자는 1개지만 .eyebrow를 모든 섹션에 붙인 흔한 형태.
+    found = static(eyebrow_page(EYEBROW_RULE, labels(3)))
+    assert "tell-eyebrow" in keys(found, ch.WARN)
+    assert "요소 3개" in next(entry.message for entry in found if entry.key == "tell-eyebrow")
+    assert any(".eyebrow" in line for line in details(found, "tell-eyebrow"))
+
+
+@pytest.mark.parametrize("rule, markup", [
+    (EYEBROW_RULE, labels(3, "sec-label eyebrow")),  # 여러 클래스 중 하나
+    (".head .eyebrow { text-transform: uppercase; letter-spacing: 2px; }", labels(4)),  # 주어(마지막) 클래스로 센다
+    (".a, .b { text-transform: uppercase; letter-spacing: .1em; }", labels(2, "a") + labels(1, "b")),  # 선택자를 합쳐 3개
+    ("@media (min-width: 1px) { .eyebrow { text-transform: uppercase; letter-spacing: .1rem; } }", labels(3)),
+])
+def test_uppercase_tracked_class_on_three_or_more_elements_is_warning(rule, markup):
+    assert warned(eyebrow_page(rule, markup), "tell-eyebrow"), (rule, markup)
+
+
+@pytest.mark.parametrize("rule, markup", [
+    (EYEBROW_RULE, labels(2)),
+    (".eyebrow { text-transform: uppercase; letter-spacing: 0.02em; }", labels(5)),
+    (".eyebrow { letter-spacing: 0.14em; }", labels(5)),
+    (".a, .b { text-transform: uppercase; letter-spacing: .1em; }", labels(2, "a b")),  # 한 요소는 한 번만 센다
+    ("span.eyebrow { text-transform: uppercase; letter-spacing: .1em; }", labels(3)),  # 태그가 다르다
+    (EYEBROW_RULE, "<script>const t = '<p class=\"eyebrow\">A</p><p class=\"eyebrow\">B</p><p class=\"eyebrow\">C</p>';</script>"),
+])
+def test_fewer_than_three_elements_or_weak_rules_pass(rule, markup):
+    assert not warned(eyebrow_page(rule, markup), "tell-eyebrow"), (rule, markup)
 
 
 # ── tell-emoji ──

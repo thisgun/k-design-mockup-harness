@@ -27,7 +27,8 @@ from check_html_css import (  # noqa: E402
 )
 
 ERROR, WARN, UNVERIFIED = "오류", "주의", "미검증"
-SOFT_LINE_LIMIT, HARD_LINE_LIMIT = 1200, 1600
+# 낮은 한도(1,200/1,600)는 생성 에이전트가 줄을 몰아 써서 맞추게 만들어 1,500/2,000으로 올렸다.
+SOFT_LINE_LIMIT, HARD_LINE_LIMIT = 1500, 2000
 MAX_SHOWN_DETAILS = 8
 JSDELIVR = "cdn.jsdelivr.net"
 SWIPER_PREFIX = "/npm/swiper@12.2.0/"
@@ -69,7 +70,7 @@ CHECKS = {
     "h1": CheckInfo("<h1> 정확히 1개", ERROR, f"{MOCKUP} 접근성·성능(시맨틱)"),
     "landmarks": CheckInfo("header·nav·main·footer", ERROR, f"{MOCKUP} 접근성·성능, {FROM_PROMPT} §5 ⑧"),
     "forbid": CheckInfo("금지 단어", ERROR, "C8, CLAUDE.md 레퍼런스 흔적 금지"),
-    "lines": CheckInfo("줄 수", WARN, f"{FROM_PROMPT}(1,200줄 이내 권장), 1,600 초과는 오류"),
+    "lines": CheckInfo("줄 수", WARN, f"{FROM_PROMPT}({SOFT_LINE_LIMIT:,}줄 이내 권장), {HARD_LINE_LIMIT:,} 초과는 오류"),
     "swiper-dcl": CheckInfo("new Swiper를 DOMContentLoaded에서 초기화", WARN, f"C11, {FROM_PROMPT} 스크립트 실행 순서"),
     "swiper-guard": CheckInfo("typeof Swiper 가드", WARN, f"C11, {MOCKUP} 슬라이더 초기화 시점"),
     "theme-init": CheckInfo("<head>의 data-theme 초기화 인라인 스크립트", WARN, f"C7, {FROM_PROMPT} 테마 초기화"),

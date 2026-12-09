@@ -10,9 +10,11 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass
+from functools import partial
 from typing import Callable, Iterable, NamedTuple, Protocol
 
 from check_html_a11y import mask_blocks
+from check_html_classes import ClassIndex, index_classes, simple_class, subject_of
 from check_html_css import iter_declarations, line_of, mask_css, parse_css, split_selectors
 
 # ai-tells.md 번호. 메시지와 등록표가 같은 값을 쓴다.
@@ -44,6 +46,8 @@ LANG_ARG = re.compile(r":lang\(\s*([\w-]+)", re.IGNORECASE)
 FORM_CONTROL = re.compile(r"(?<![\w.#:-])(?:input|select|textarea)(?![\w-])", re.IGNORECASE)
 ATTRIBUTE = re.compile(r"\[[^\]]*\]")
 TAG = re.compile(r"<[^>]*>")
+HANGUL = re.compile(r"[가-힣]")
+NO_MARKUP = ClassIndex()
 BODY_SELECTORS = frozenset({"body", "html", ":root", "p"})
 CLIP_PROPS = frozenset({"background-clip", "-webkit-background-clip"})
 
@@ -131,15 +135,28 @@ def check_keep_all(decls: tuple) -> tuple:
     return (Problem("keep-all", message),)
 
 
-def is_latin_only(selector: str) -> bool:
-    """쉼표로 묶인 모든 선택자가 한국어가 아닌 :lang(...)으로 좁혀져 있으면 참(라틴 문자 이탤릭은 허용)."""
+def has_hangul_free_elements(part: str, classes: ClassIndex) -> bool:
+    """단순 클래스 선택자(.name, tag.name)이고 그 요소가 문서에 있으며 어느 요소의 글자에도 한글이 없으면 참."""
+    simple = simple_class(part)
+    elements = classes.matching(*simple) if simple else ()
+    return bool(elements) and not any(HANGUL.search(element.text) for element in elements)
+
+
+def is_latin_part(part: str, classes: ClassIndex) -> bool:
+    narrowed = any(not lang.lower().startswith("ko") for lang in LANG_ARG.findall(part))
+    return narrowed or has_hangul_free_elements(part, classes)
+
+
+def is_latin_only(selector: str, classes: ClassIndex = NO_MARKUP) -> bool:
+    """쉼표로 묶인 모든 선택자가 라틴 전용이면 참(라틴 문자 이탤릭은 허용).
+    라틴 전용 = 한국어가 아닌 :lang(...)으로 좁혀졌거나, 단순 클래스이고 그 요소들의 글자에 한글이 없음."""
     parts = split_selectors(selector, compact=False)
-    return bool(parts) and all(any(not lang.lower().startswith("ko") for lang in LANG_ARG.findall(part)) for part in parts)
+    return bool(parts) and all(is_latin_part(part, classes) for part in parts)
 
 
-def check_korean_italic(decls: tuple) -> tuple:
+def check_korean_italic(decls: tuple, classes: ClassIndex = NO_MARKUP) -> tuple:
     hits = tuple(d.describe() for d in decls
-                 if d.prop == "font-style" and ITALIC.match(d.value) and not d.in_token and not is_latin_only(d.selector))
+                 if d.prop == "font-style" and ITALIC.match(d.value) and not d.in_token and not is_latin_only(d.selector, classes))
     if not hits:
         return ()
     message = (f"font-style: italic/oblique가 {len(hits)}곳 있습니다(ai-tells.md {ITALIC_ID}). 한글 글꼴에는 이탤릭이 없어 "
@@ -213,16 +230,18 @@ def is_wide_tracking(value: str) -> bool:
     return number >= (MIN_EYEBROW_PX if unit == "px" else MIN_EYEBROW_EM)
 
 
-def check_eyebrow(decls: tuple) -> tuple:
+def check_eyebrow(decls: tuple, classes: ClassIndex = NO_MARKUP) -> tuple:
+    """대문자 + 넓은 자간 선택자가 3개 이상이거나, 그 선택자(주어 클래스)에 맞는 마크업 요소가 3개 이상이면 주의."""
     def first_lines(test: Callable[[CssDecl], bool]) -> dict:
         return {part: d.line for d in reversed(decls) if test(d) for part in selectors_of(d)}
 
     upper = first_lines(lambda d: d.prop == "text-transform" and bool(UPPERCASE.match(d.value)))
     tracked = first_lines(lambda d: d.prop == "letter-spacing" and is_wide_tracking(d.value))
     both = sorted(set(upper) & set(tracked), key=lambda part: (upper[part], part))
-    if len(both) < EYEBROW_LIMIT:
+    elements = classes.count_matching(subject_of(part) for part in both)
+    if len(both) < EYEBROW_LIMIT and elements < EYEBROW_LIMIT:
         return ()
-    message = (f"대문자 + 넓은 자간 라벨 규칙이 선택자 {len(both)}개에 있습니다(ai-tells.md {EYEBROW_ID}). "
+    message = (f"대문자 + 넓은 자간 라벨 규칙이 선택자 {len(both)}개, 마크업 요소 {elements}개에 있습니다(ai-tells.md {EYEBROW_ID}). "
                "섹션마다 제목 위에 영문 대문자 라벨을 얹는 것은 템플릿의 기본값입니다.")
     return (Problem("tell-eyebrow", message, tuple(f"{upper[part]}행 {part[:SHOWN_VALUE]}" for part in both)),)
 
@@ -269,10 +288,12 @@ def check_emoji(text: str) -> tuple:
     return (Problem("tell-emoji", message, tuple(f"{number}행: {' '.join(emoji)}" for number, emoji in hits)),)
 
 
-CSS_CHECKS = (check_keep_all, check_korean_italic, check_input_font_size, check_body_line_height, check_gradient_text, check_eyebrow)
-
-
 def typography_problems(styles: Iterable[StyleLike], text: str) -> list:
-    """모든 타이포·패턴 검사를 돌려 Problem 목록을 돌려준다."""
+    """모든 타이포·패턴 검사를 돌려 Problem 목록을 돌려준다. 이탤릭·라벨 검사는 마크업의 클래스 요소도 본다."""
     decls = collect_declarations(styles)
-    return [problem for check in CSS_CHECKS for problem in check(decls)] + list(check_emoji(text))
+    classes = index_classes(text)
+    css_checks = (
+        check_keep_all, partial(check_korean_italic, classes=classes), check_input_font_size,
+        check_body_line_height, check_gradient_text, partial(check_eyebrow, classes=classes),
+    )
+    return [problem for check in css_checks for problem in check(decls)] + list(check_emoji(text))
