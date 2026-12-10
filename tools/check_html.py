@@ -4,7 +4,7 @@
 
 종료 코드: 오류가 있으면 1, 없으면 0, 파일을 읽지 못하는 등 검사 자체를 못 하면 2.
 마지막 줄은 항상 `오류 N개, 주의 N개, 미검증 N개`다. 개수는 '실패한 검사 항목' 수다(같은 항목의 여러 위치는 한 개로 센다).
-판정 기준: .claude/skills/html-from-prompt/SKILL.md, .claude/skills/html-mockup-build/SKILL.md, evals/prompts.md(C1~C12).
+판정 기준: .claude/skills/html-from-prompt/SKILL.md, .claude/skills/html-mockup-build/SKILL.md, evals/prompts.md(C1~C16).
 """
 from __future__ import annotations
 
@@ -613,8 +613,19 @@ def summary_line(found: list) -> str:
     return f"오류 {counts[ERROR]}개, 주의 {counts[WARN]}개, 미검증 {counts[UNVERIFIED]}개"
 
 
-def format_text(path: Path, doc: Document, found: list) -> list:
-    out = [f"검사 대상: {path} ({doc.line_count}줄)"]
+def browser_line(found: list, browser_ran: bool) -> str:
+    """브라우저 검사가 실제로 돌았는지 한 줄로 알린다(출력만 보고 판단할 수 있게)."""
+    if not browser_ran:
+        return "브라우저 검사: 실행 안 함(--browser를 주지 않았습니다)"
+    levels = [item.level for item in found if item.key in BROWSER_CHECKS]
+    unverified = levels.count(UNVERIFIED)
+    failed = len(levels) - unverified
+    total = len(BROWSER_CHECKS)
+    return f"브라우저 검사: 실행함({total}항목 중 통과 {total - len(levels)}, 실패 {failed}, 미검증 {unverified})"
+
+
+def format_text(path: Path, doc: Document, found: list, browser_ran: bool = False) -> list:
+    out = [f"검사 대상: {path} ({doc.line_count}줄)", browser_line(found, browser_ran)]
     for level in (ERROR, WARN, UNVERIFIED):
         for item in (entry for entry in found if entry.level == level):
             out.append(f"[{level}] {title_of(item.key)}: {item.message}")
@@ -671,7 +682,7 @@ def main(argv: list | None = None) -> int:
         found += [Finding(*result) for result in run_browser_checks(args.file.resolve())]
     else:
         found += [Finding(UNVERIFIED, key, "--browser 없이 실행해 브라우저 검사를 하지 않았습니다.") for key in BROWSER_CHECKS]
-    lines = format_json(args.file, doc, found) if args.json else format_text(args.file, doc, found)
+    lines = format_json(args.file, doc, found) if args.json else format_text(args.file, doc, found, args.browser)
     print("\n".join(lines))
     return 1 if any(item.level == ERROR for item in found) else 0
 

@@ -477,6 +477,22 @@ def test_main_browser_results_are_merged(capsys, monkeypatch):
     assert out.strip().splitlines()[-1] == "오류 1개, 주의 0개, 미검증 2개"
 
 
+def test_main_says_browser_checks_ran(capsys, monkeypatch):
+    # 모델이 --browser가 실제로 돌았는지 출력만 보고 알 수 있어야 한다.
+    fake = [(cb.ERROR, "b-mega", "열리지 않음", ()), (cb.UNVERIFIED, "b-dark", "멈춤", ())]
+    monkeypatch.setattr(ch, "run_browser_checks", lambda path: fake)
+    ch.main([str(FIXTURES / "good.html"), "--browser"])
+    lines = capsys.readouterr().out.strip().splitlines()
+    total = len(cb.BROWSER_CHECKS)
+    assert lines[1] == f"브라우저 검사: 실행함({total}항목 중 통과 {total - 2}, 실패 1, 미검증 1)"
+
+
+def test_main_says_browser_checks_did_not_run(capsys):
+    ch.main([str(FIXTURES / "good.html")])
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[1] == "브라우저 검사: 실행 안 함(--browser를 주지 않았습니다)"
+
+
 def test_command_line_end_to_end():
     result = subprocess.run(
         [sys.executable, str(TOOLS / "check_html.py"), str(FIXTURES / "bad-structure.html")],

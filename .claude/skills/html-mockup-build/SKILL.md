@@ -130,7 +130,7 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 - `html.js`는 `<head>`의 인라인 스크립트가 붙이는 클래스다. 이유: JS가 꺼져 있으면 숨김 규칙이 적용되지 않아 내용이 그대로 보인다.
 
 **JS**
-- `IntersectionObserver`를 `threshold: 0.12`, `rootMargin: '-10% 0px -14% 0px'`로 만든다. 콜백에서 `entering = entry.isIntersecting && entry.intersectionRatio >= 0.12`를 구하고 `item.classList.toggle('is-visible', entering)`을 호출한다. **`unobserve`를 호출하지 않는다.** 들어올 때 켜고 나갈 때 끄므로 내릴 때와 올릴 때 모두 재생된다.
+- `IntersectionObserver`를 `threshold: 0.12`, `rootMargin: '-10% 0px -14% 0px'`로 만든다. 콜백에서 `entering = entry.isIntersecting && entry.intersectionRatio >= 0.12`를 구하고, `entering`이면 `is-visible`을 붙인다(켜기 전용). 끄는 것은 이 띠 관찰자가 아니라 화면 전체를 보는 두 번째 관찰자(`rootMargin` 없음, `threshold: 0`)가 맡아, 요소가 화면 밖으로 완전히 나갔을 때(`isIntersecting`이 false)만 `is-visible`을 뗀다. 띠를 벗어났다고 바로 끄면 아래 "큰 요소" 규칙과 어긋난다. **`unobserve`를 호출하지 않는다.** 들어올 때 켜고 완전히 나갈 때 끄므로 내릴 때와 올릴 때 모두 재생된다.
 - 스태거: 같은 부모 안의 `.reveal` 형제 순서대로 90ms씩, 최대 270ms를 `--reveal-delay`로 준다. 들어올 때만 적용하고 나갈 때는 `0ms`로 되돌린다. 이유: 나가는 요소가 지연 때문에 화면 가장자리에 걸린 채 남는 것을 막는다.
 - 이미지의 느린 확대(1.045배에서 1배로, 약 1.1초)를 `is-visible`에 연결하면 사진이 천천히 자리 잡는 효과를 줄 수 있다(선택).
 - 모션 줄이기(`prefers-reduced-motion: reduce`)에서는 관찰자를 만들지 않고 모든 `.reveal`에 `is-visible`을 붙인다. CSS에서도 `opacity: 1; transform: none; clip-path: none`으로 덮어쓴다.
@@ -148,7 +148,7 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 - **화면에 일부 걸친 큰 요소를 숨겨 두지 않는다.** 판정을 "안쪽 띠에 자기 높이의 12% 이상"으로만 하면 큰 요소(약 320~760px)가 가장자리에 120~200px 걸쳐도 숨은 채 남는다. 띠를 벗어나도 화면에 16px 이상 걸쳐 있으면 끄지 않고, 화면 밖으로 완전히 나갔을 때만 끈다(그래야 다시 들어올 때 재생된다). 스크롤이 멈추면 한 번만, 아직 숨은 요소 중 화면에 40px·30% 이상 또는 160px 이상 걸친 것을 보이게 보정한다(`scrollend`가 없으면 마지막 스크롤 뒤 150ms).
 
 ## 한글 타이포
-만들 때는 아래 값만 쓴다. 이유와 세부는 `references/korean-typography.md`에 있고, 점검 때 읽는다. 레퍼런스 측정값이 있으면 그 값이 이긴다.
+만들 때는 아래 값만 쓴다. 이유와 세부는 `references/korean-typography.md`에 있고, 점검 때 읽는다. 레퍼런스 측정값(명세서·카드 값)이 있으면 그 값이 이기지만 하한 안에서만이다. 하한은 글자 12px 이상, 본문 행간 1.5 이상, 한글 이탤릭 금지, 한글 양수 자간 금지다. 측정값이 하한을 어기면 하한을 따르고 결과 보고에 다르게 한 점으로 적는다.
 - `<html lang="ko">`와 `html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }`를 둔다. 없으면 한글이 음절 단위로 끊긴다("자동으 / 로").
 - 제목 `text-wrap: balance`, 본문 `text-wrap: pretty`.
 - 행간: 본문 1.6~1.7(1.5 미만 금지, 데이터 표 셀만 1.4), 제목 1.2~1.35(1.15 미만 금지). 단위 없는 숫자로 쓴다.
@@ -176,3 +176,4 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 
 ## 만드는 순서와 점검
 헤더 → 히어로 → 나머지 섹션 → 푸터 → 반응형·다크 보정. 각 단계 뒤에 `file:///` 경로로 열어 375와 1440에서 눈으로 확인하고, 콘솔 오류가 없는지 본다. 단계마다 `design-qa`가 검사할 수 있도록 구역에 `data-section="header|hero|..."` 속성을 붙여 둔다(지우지 않는다).
+단일 파일 모드(`html-from-prompt`)에서는 이 단계별 확인 대신 그 스킬 5절의 점검 절차를 따른다.
