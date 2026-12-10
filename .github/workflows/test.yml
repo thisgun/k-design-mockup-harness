@@ -18,3 +18,20 @@ jobs:
       # 브라우저 검사(Playwright)는 설치하지 않는다. 해당 시험은 건너뛴다.
       - name: Run tests
         run: python -m pytest tools/tests evals/tests -p no:cacheprovider -q
+
+  # 브라우저 검사 시험. Chromium과 인터넷(슬라이더 CDN)이 필요해 따로 돌린다.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pytest and Playwright
+        run: |
+          python -m pip install pytest playwright
+          python -m playwright install --with-deps chromium
+      - name: Run browser tests
+        env:
+          CHECK_HTML_BROWSER: "1"
+        run: python -m pytest tools/tests/test_check_html.py -p no:cacheprovider -q

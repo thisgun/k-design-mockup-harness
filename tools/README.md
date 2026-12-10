@@ -43,7 +43,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 
 ## 검사 항목과 근거
 
-근거 약어: **FP** = `.claude/skills/html-from-prompt/SKILL.md`, **MB** = `.claude/skills/html-mockup-build/SKILL.md`, **C1~C12** = `evals/prompts.md` 공통 점검.
+근거 약어: **FP** = `.claude/skills/html-from-prompt/SKILL.md`, **MB** = `.claude/skills/html-mockup-build/SKILL.md`, **C1~C16** = `evals/prompts.md` 공통 점검.
 
 ### 오류 (정적, 14개 항목)
 | key | 판정 | 근거 |
@@ -63,7 +63,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 이내 권장」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
-### 주의 (정적, 12개 항목)
+### 주의 (정적, 18개 항목. 그중 `form-label`·`icon-name`은 오류)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
@@ -114,7 +114,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 
 검사 도중 예외가 나거나 판정 조건이 안 맞으면(예: 페이지가 짧아 스크롤 불가) 그 항목만 미검증이 된다.
 
-### C1~C12 대응
+### C1~C16 대응
 | 점검 | 이 도구 |
 |---|---|
 | C1 단일 파일·외부 라이브러리 | `external`, `local-address` |
@@ -129,6 +129,10 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | C10 일시정지 버튼 | `autoplay-pause` |
 | C11 Swiper 초기화 | `swiper-dcl`, `swiper-guard`, `swiper-sri`, `b-swiper` |
 | C12 움직임 줄이기 | `reduced-motion`, `hidden-rule`, `b-reduced` |
+| C13 양방향 스크롤 등장 | 보지 않음(사람·LLM 판정) |
+| C14 접근성 기본 | `form-label`, `icon-name`, `skip-link`, `meta-description` |
+| C15 글자 하한·다크 기본 부품 | `small-text`, `color-scheme` |
+| C16 화면 문구 | 보지 않음(사람·LLM 판정) |
 
 ## 시험
 

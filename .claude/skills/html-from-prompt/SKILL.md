@@ -10,11 +10,14 @@ description: 사용자 프롬프트(업종, 목적, 분위기, 페이지 유형)
 ## 규칙 우선순위
 충돌하면 위가 이긴다: ① 사용자 프롬프트 ② `html-mockup-build` 스킬의 규칙(투명→스크롤 헤더, hover 메가메뉴, 왼쪽 사이드메뉴, Swiper) ③ 패턴 카드의 값 ④ 한국 사이트의 일반 관행. 이유: 카드는 한 사이트의 측정값이라 하네스가 요구하는 동작과 다를 수 있기 때문이다(예: 카드가 모바일 메뉴를 헤더 아래 패널로 기록해도 시안은 왼쪽 사이드메뉴로 만든다). 카드를 따르지 않은 곳은 응답의 "카드와 다르게 한 점"에 적는다.
 
+## 읽을 문서
+항상: 이 스킬, `html-mockup-build` 스킬, `references/writing.md`, `references/principles.md`, `references/industries.md`(공통 절과 해당 업종 절만), 고른 카드 1~2장. 점검 때만: `references/korean-typography.md`(생성에는 `html-mockup-build`의 「한글 타이포」 요약값을 쓴다), `references/ai-tells.md`(자체 점검에는 「한눈에 보기」 표만).
+
 ## 1. 프롬프트 해석
 다음 네 가지를 뽑는다: **업종**(쇼핑몰, 병원, 기업, 프로모션 …), **페이지 유형**(홈, 쇼핑 목록, 랜딩 …), **분위기**(밝음, 고급, 파스텔 …), **필수 요소**(사용자가 말한 섹션·기능). 여기에 더해 이 페이지에서 **방문자가 할 행동 하나**(예약, 구매, 문의 등)를 정해 첫 화면에 보이게 한다(`references/principles.md`). 빠진 값은 기본값(홈, 밝음, 쇼핑몰이면 뷰티)으로 채우고 진행한다. 정말 갈릴 때만 질문하며 최대 2개다. 이유: 시안은 고치기 쉬워서 질문을 기다리는 비용이 더 크기 때문이다.
 
 ## 2. 패턴 카드 고르기
-`references/patterns/*.md`의 머리말(`업종`, `페이지유형`, `톤`, `kind`)을 훑어 일치하는 카드를 1~2장 고른다. 업종과 페이지 유형이 같은 카드가 우선이고, `kind: own` 카드는 사용자의 기준 사례이므로 톤이 맞으면 먼저 쓴다. 맞는 카드가 없으면 한국 사이트의 일반 관행으로 구성하고, 그렇다고 밝힌다. 카드에 없는 값(측정되지 않은 것)은 지어내지 말고 관행값을 쓰되 "가정"으로 적는다.
+`references/patterns/*.md`의 머리말(`업종`, `페이지유형`, `톤`, `kind`)만 검색 한 번으로 훑어(예: `^(업종|페이지유형|톤):`) 일치하는 카드를 1~2장 고르고, 고른 카드만 전부 읽는다. 업종과 페이지 유형이 같은 카드가 우선이고, `kind: own` 카드는 사용자의 기준 사례이므로 톤이 맞으면 먼저 쓴다. 맞는 카드가 없으면 한국 사이트의 일반 관행으로 구성하고, 그렇다고 밝힌다. 카드에 없는 값(측정되지 않은 것)은 지어내지 말고 관행값을 쓰되 "가정"으로 적는다.
 
 **카드가 없을 때**: 다른 업종 카드에서 업종과 무관한 값은 빌려도 된다(헤더의 투명→스크롤 동작, 토큰 구조, 반응형 규칙, 컴포넌트 상태 구성). 업종에 따라 달라지는 값은 빌리지 않는다(섹션 구성, 문구, 색, 상품 격자). 섹션 구성은 `references/industries.md`의 해당 업종 항목을 따르고, 거기에도 없으면 일반 관행으로 구성한다.
 
@@ -28,17 +31,13 @@ description: 사용자 프롬프트(업종, 목적, 분위기, 페이지 유형)
 
 **출력 형태: 단일 파일**
 - 파일명은 `index.html`이다. 같은 폴더에 `index.html`이 이미 있으면 덮어쓰지 말고 `index-{주제}.html`로 저장하고 알린다.
-- `html-mockup-build`의 파일 구조를 한 파일에 이렇게 옮긴다: `tokens.css` → `<style>` 맨 위 `:root` 토큰 블록(다크는 `:root[data-theme="dark"]`), `base/header/sections.css` → 그 뒤 규칙, `ui.js`·`sliders.js`·`mega.js` → `<body>` 끝 `<script>` 한 블록 안의 구역(슬라이더 프리셋은 `SLIDER_PRESETS` 객체). 색 리터럴은 토큰 블록에만 쓴다(`transparent`, `currentColor`, `inherit`, `none`과, 토큰과 같은 값을 쓰는 `<meta name="theme-color">`는 허용).
-- SVG 자리표시의 색은 `fill="#..."` 속성이 아니라 CSS 클래스로 칠한다. 속성에는 `var()`가 먹지 않기 때문이다.
-- `<head>`에는 메타(`charset`, `viewport`, 내용이 있는 `description`), 글꼴 CSS, Swiper CSS, 테마 초기화 스크립트(아래), `<style>` 한 블록을 둔다. `<body>` 맨 앞에는 `<main id="main">`을 가리키는 스킵 링크를 둔다.
+- `html-mockup-build`의 파일 구조를 한 파일에 이렇게 옮긴다: `tokens.css` → `<style>` 맨 위 `:root` 토큰 블록(다크는 `:root[data-theme="dark"]`), `base/header/sections.css` → 그 뒤 규칙, `ui.js`·`sliders.js`·`mega.js` → `<body>` 끝 `<script>` 한 블록 안의 구역(슬라이더 프리셋은 `SLIDER_PRESETS` 객체). 색 리터럴은 토큰 블록에만 쓴다(`transparent`, `currentColor`, `inherit`, `none`과, 토큰과 같은 값을 쓰는 `<meta name="theme-color">`는 허용). SVG 자리표시도 `html-mockup-build` 「파일 구조」대로 CSS 클래스로 칠한다.
+- `<head>`에는 메타(`charset`, `viewport`, 내용이 있는 `description`, `<meta name="color-scheme" content="light dark">`, 라이트·다크 각각 `media="(prefers-color-scheme: ...)"`를 붙인 `<meta name="theme-color">` 두 개), 글꼴 CSS, Swiper CSS, 테마 초기화 스크립트(아래), `<style>` 한 블록을 둔다.
 - 글꼴: Pretendard Variable(OFL) `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css`를 쓰고 대체 스택(`"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`)을 붙인다. 글꼴 가족은 최대 2개. 허용되는 외부 글꼴은 Pretendard 하나이므로 카드가 세리프나 보조 서체를 쓰더라도 시스템 세리프 스택(`"AppleMyungjo", "Batang", Georgia, serif`)으로 대신하고 본문은 Pretendard로 둔다.
 - **테마 초기화는 `<head>`의 인라인 스크립트 5줄 이내**로 한다(저장값 → 시스템 설정 순, `try/catch`). 이유: `<body>` 끝에서 정하면 다크 사용자에게 라이트 화면이 번쩍인다. JS가 꺼진 경우를 위해 `@media (prefers-color-scheme: dark)`로 같은 다크 토큰을 한 번 더 정의한다.
 - Swiper: `https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.css`와 `.../swiper-bundle.min.js`(`defer`). 무결성 해시는 CSS `sha384-+eoVPirEHy8XSrf7sRozx+2OTKCWm1qfVFWnQ7qiXW6vAb+GUXRw4gq7sU+hq6HG`, JS `sha384-TmUUNA9gRm9TspAqMh20CdxlcwkNFW3UyIOibSljonhpJ1UfGenJDyQvO/EbWwpW`에 `crossorigin="anonymous"`. 버전을 올릴 때만 jsdelivr API로 확인하고 해시를 직접 계산해 바꾼다.
-- **스크립트 실행 순서**: `defer` 스크립트는 인라인 스크립트보다 늦게 실행된다. 인라인 `<script>`는 `document.addEventListener('DOMContentLoaded', init)`로 시작하고 그 안에서 Swiper를 초기화한다. 그렇지 않으면 `Swiper`가 정의되기 전에 실행되어 슬라이더가 하나도 생기지 않는다. `typeof Swiper === 'undefined'`이면 `html`에 `no-swiper` 클래스만 붙이고 빠진다.
-- `<style>` 안에 `[hidden] { display: none !important; }`를 반드시 둔다(`display`를 지정한 클래스가 `hidden` 속성을 덮어쓰기 때문이다).
-- `<style>`에 `html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }`를 넣는다(없으면 한글이 음절 단위로 끊긴다).
-- 글자 규칙(행간, 자간, 크기 하한, 입력 칸 16px, 이탤릭 금지, 숫자 표기)은 `references/korean-typography.md`의 한글 타이포 규칙을 따른다.
-- `<meta name="theme-color">`는 라이트·다크 각각 `media="(prefers-color-scheme: ...)"`로 두 개를 둔다.
+- **스크립트 실행 순서**: 인라인 `<script>`는 `document.addEventListener('DOMContentLoaded', init)`로 시작하고 그 안에서 Swiper를 초기화한다(이유와 `typeof Swiper` 가드는 `html-mockup-build` 「슬라이더」의 초기화 시점).
+- 단일 파일에도 `html-mockup-build`의 다음 규칙을 그대로 적용한다: 전역 `[hidden]` 규칙, 스킵 링크, `color-scheme`, 글자 크기 하한(「접근성·성능」), `html:lang(ko)` 줄바꿈과 글자 규칙(「한글 타이포」), 자동 재생 슬라이더의 일시정지/재생 버튼(「슬라이더」).
 - 구역에 `data-section="header|hero|..."`를 붙인다. 분량은 1,500줄 이내를 권장한다(2,000줄을 넘으면 검사 도구가 오류로 본다). 반복되는 상품·카드는 JS 데이터 배열과 렌더 함수로 만들어 줄 수를 줄인다.
 - 줄 수를 맞추려고 코드를 한 줄에 몰아 쓰지 않는다. 분량이 길면 반복 카드를 데이터 배열로 렌더한다.
 
@@ -47,14 +46,11 @@ description: 사용자 프롬프트(업종, 목적, 분위기, 페이지 유형)
 - 상품 격자는 열 수(4·3·2)가 모두 나눠떨어지도록 12칸(또는 6칸)을 기본으로 한다. 큰 카드가 여러 칸을 차지하면 칸 수로 센다(예: 2×2 큰 카드 1개 + 8개 = 12칸). 마지막 줄이 비는 구성을 만들지 않는다. 첫 화면(헤더, 상단 띠, 히어로, 메뉴, 오늘 상태 같은 핵심 정보)은 JS로 렌더하지 않고 정적 마크업으로 둔다. 이유: JS 렌더는 `DOMContentLoaded`와 Swiper 다운로드를 기다리고, JS가 꺼지면 빈 화면이 된다. 첫 화면 아래의 반복 카드만 JS로 렌더해도 된다. 날짜에 따라 바뀌는 정보(D-day, 오늘 진료 상태)는 정적 안내 문구를 먼저 두고 JS로 값만 덧붙인다.
 - 한국형 관행을 챙긴다: 상단 안내 띠, 검색, 로그인·장바구니·마이페이지 아이콘, 카테고리 메가메뉴, 히어로 슬라이드, 상품 4열 격자(모바일 2열), 후기·기획전 섹션, 푸터의 사업자 정보 구조와 고객센터(값은 `000-00-00000`, `help@example.com` 같은 자리표시), 개인정보처리방침 링크. 업종이 쇼핑몰이 아니면 그 업종의 관행으로 바꾼다.
 - 가격은 원 단위 쉼표 표기(`38,000원`), 날짜와 숫자는 한국 표기를 쓴다.
-- 업종별 필수·생략·금지 항목은 `references/industries.md`를 따른다(병원의 후기 금지 등).
+- 업종별 필수·생략·금지 항목은 `references/industries.md`의 공통 절과 해당 업종 절을 따른다(카드가 있어도 읽는다. 병원의 후기 금지 등).
 - 화면 문구(말투, 결과를 말하는 버튼 라벨, 오류·빈 화면 문구)는 `references/writing.md`를 따른다. 말투는 프롬프트가 정하고, 없으면 업종 표의 기본값을 쓴다.
-- 글자는 12px 아래로 내리지 않는다(하단 고정 바의 링크, 배지, 캡션 포함). 작아 보여야 하면 크기 대신 색과 굵기로 위계를 둔다.
-- 다크 대응에는 `:root`와 다크 테마 규칙에 `color-scheme`을 선언한다(`:root { color-scheme: light dark; }`, `[data-theme="dark"] { color-scheme: dark; }`). 스크롤바, 선택 상자, 체크박스 같은 브라우저 기본 부품이 다크에서 밝게 남지 않게 하려는 것이다.
 - 강조 요소(예약·구매 버튼 등)는 `html-mockup-build`의 「강조 요소(CTA)」 절을 따른다.
-- 폼(예약·문의)은 전송하지 않는 시안이다. 제출하면 화면에 안내 문구만 띄우고, 필수 입력은 `required`와 오류 문구로 검증하며, 개인정보 수집 동의 체크박스를 필수로 둔다. 푸터의 소식 구독 폼에도 같은 규칙을 적용한다. 오류 문구를 지울 때 레이아웃이 밀리면 클릭이 빗나가므로(포커스가 빠질 때 문구가 사라지며 28px 올라간 사례가 있다) 오류 문구 자리를 미리 확보하거나 입력하는 중에 지운다. 실제 개인정보를 입력하지 말라는 안내를 폼 근처에 둔다.
+- 폼(예약·문의)은 전송하지 않는 시안이다. 제출하면 화면에 안내 문구만 띄우고, 필수 입력은 `required`와 오류 문구로 검증하며, 개인정보 수집 동의 체크박스를 필수로 둔다. 푸터의 소식 구독 폼에도 같은 규칙을 적용한다. 오류 문구를 지울 때 레이아웃이 밀리면 클릭이 빗나가므로 오류 문구 자리를 미리 확보하거나 입력하는 중에 지운다. 실제 개인정보를 입력하지 말라는 안내를 폼 근처에 둔다.
 - 콘텐츠 구역에는 양방향 스크롤 등장 연출을 기본으로 넣는다(`html-mockup-build`의 「스크롤 등장 연출」). 내릴 때와 올릴 때 모두 화면에 다시 들어오면 재생되어야 하고, 헤더·히어로·첫 화면에는 쓰지 않는다. 업종이 차분함·신뢰를 요구하면(병원, 전문직) 이동 거리와 시간을 줄여 절제한다.
-- 자동으로 넘어가는 슬라이더(히어로, 상단 띠)에는 일시정지/재생 버튼을 둔다.
 - 헤더의 스크롤 방향 숨김(`menu-hide`)은 이 모드에서는 선택이다. 생략하면 "카드와 다르게 한 점"에 적는다.
 - 가정은 항목마다 나열하지 않는다. 카드가 없으면 "카드 없음, 관행값 사용"으로 한 줄 쓰고, 사용자 요구와 다르게 정한 큰 값(포인트 색, 섹션 구성, 연락처 자리표시)만 적는다.
 - 헤더 스크롤 임계값: 스크롤로 사라지는 상단 띠가 있으면 임계값을 띠 높이와 같게 하고 센티널도 그 위치에 둔다. 띠가 없으면 카드의 값을 쓰고, 그것도 없으면 40px로 한다.
