@@ -63,12 +63,14 @@ SQUEEZED_JS = """[...document.querySelectorAll('p, li, h1, h2, h3, h4, dd, dt, f
 # 겹침: 버튼·링크의 상자가, 조상도 자손도 아니고 바탕색이 있는 요소와 가로·세로 모두 8px 이상 겹친 것.
 # 둘 다 일반 흐름(공통 조상까지 absolute·fixed·sticky 없음)일 때만 본다. 일반 흐름의 상자는 원래 겹치지 않으므로
 # 겹쳤다면 높이를 잘못 준 막대나 음수 여백이 버튼을 덮은 것이다. 배지·떠 있는 버튼처럼 일부러 띄운 요소는 보지 않는다.
-# 슬라이더 안(변형·겹쳐 쌓기)과 등장 연출로 옮겨진 상태는 재지 않는다(연출의 이동을 잠깐 끄고 잰다).
+# 슬라이더 안(변형·겹쳐 쌓기)과 등장 연출로 옮겨진 상태는 재지 않는다(연출의 이동과 전환을 잠깐 끄고 잰다.
+# 전환을 끄지 않으면 이동을 끈 직후에도 요소가 옮겨지는 중이라 옆 요소와 겹친 것으로 재진다).
 OVERLAP_MIN_PX = 8
 OVERLAP_MAX_CONTROLS = 300
 OVERLAP_JS = """(() => {
     const style = document.createElement('style');
-    style.textContent = '.reveal, .reveal * { transform: none !important; }';
+    style.textContent = '.reveal, .reveal * { transform: none !important; translate: none !important; '
+      + 'scale: none !important; transition: none !important; animation: none !important; }';
     document.head.appendChild(style);
     const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
       return r.width >= %(min)d && r.height >= %(min)d && s.display !== 'none' && s.visibility !== 'hidden'; };
