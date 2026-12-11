@@ -436,17 +436,17 @@ def test_split_selectors_ignores_commas_in_parentheses():
 def test_main_text_output_and_exit_code(capsys):
     assert ch.main([str(FIXTURES / "good.html")]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[-1] == "오류 0개, 주의 0개, 미검증 9개"
+    assert lines[-1] == "오류 0개, 주의 0개, 미검증 11개"
 
 
 def test_main_json_output(capsys):
     assert ch.main([str(FIXTURES / "bad-external.html"), "--json"]) == 1
     first, last = capsys.readouterr().out.strip().splitlines()
     payload = json.loads(first)
-    assert payload["errors"] == 3 and payload["unverified"] == 9
+    assert payload["errors"] == 3 and payload["unverified"] == 11
     assert len(next(item for item in payload["findings"] if item["key"] == "external")["details"]) == 11
     # 스킵 링크·meta description·color-scheme이 없어 주의가 3개, word-break: keep-all이 없어(새 타이포 검사) 1개 늘었다
-    assert last == "오류 3개, 주의 7개, 미검증 9개"
+    assert last == "오류 3개, 주의 7개, 미검증 11개"
 
 
 def test_main_truncates_long_detail_lists(capsys):
@@ -501,7 +501,7 @@ def test_command_line_end_to_end():
     assert result.returncode == 1
     # 슬라이더가 없는 페이지는 Swiper 주의(swiper-dcl)를 받지 않는다. 주의 7개는 테마 초기화, 다크 토글, 스킵 링크,
     # meta description, color-scheme, 사이드메뉴, 그리고 새 타이포 검사의 keep-all(이 픽스처 CSS에 word-break: keep-all이 없다).
-    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 7개, 미검증 9개"
+    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 7개, 미검증 11개"
 
 
 def test_title_and_basis_fallback():
@@ -525,6 +525,30 @@ def test_browser_judges():
     assert cb.judge_swiper(survey)[1] == ["hero (375·1440px)"]
     assert cb.judge_swiper({1440: {"swipers": 0, "idle": []}})[0].startswith(".swiper 요소가")
     assert cb.judge_overflow({1440: survey[1440]}) is None
+
+
+def test_overlapping_controls_are_reported_with_the_widths_where_it_happens():
+    survey = {375: {"overlaps": ["담기 ↔ stock__bar"]},
+              1440: {"overlaps": ["담기 ↔ stock__bar"]}}
+
+    message, details = cb.judge_overlap(survey)
+
+    assert "1곳" in message
+    assert details == ["담기 ↔ stock__bar (375·1440px)"]
+    assert cb.judge_overlap({375: {"overlaps": []}}) is None
+    assert cb.judge_overlap({375: {}}) is None
+
+
+def test_squeezed_text_is_reported_with_the_widths_where_it_happens():
+    survey = {375: {"squeezed": []},
+              1024: {"squeezed": ["상담만 받으셔도 됩니다"]},
+              1440: {"squeezed": ["상담만 받으셔도 됩니다"]}}
+
+    message, details = cb.judge_squeezed(survey)
+
+    assert "1곳" in message
+    assert details == ["상담만 받으셔도 됩니다 (1024·1440px)"]
+    assert cb.judge_squeezed({375: {"squeezed": []}}) is None
 
 
 def test_browser_helpers():
@@ -558,7 +582,11 @@ def test_real_browser_catches_broken_copy(tmp_path):
         ("if (event.target === dialog || event.target.closest('[data-close], a')) dialog.close();", ""),
         ("if (!hasAutoplay) { button.hidden = true; return; }", ""),
         ("root.dataset.theme = next;", ""),
-        ('<footer class="footer"', '<div style="width: 1600px; height: 4px"></div><footer class="footer"'),
+        ('<footer class="footer"', '<div style="width: 1600px; height: 4px"></div>'
+                                   '<div style="width: 40px"><p>좁은 칸에 갇혀 한 글자씩 줄이 바뀌는 긴 설명 문장입니다</p></div>'
+                                   '<div><p style="width: 200px; height: 40px; margin-bottom: -30px; background: #c00"></p>'
+                                   '<button type="button">막대에 덮인 버튼</button></div>'
+                                   '<footer class="footer"'),
         ("sha384-TmUUNA9gRm9", "sha384-XXXXNA9gRm9"),
     ]
     text = load("good.html")
