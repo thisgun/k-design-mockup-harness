@@ -37,7 +37,7 @@ python tools/check_html.py index.html --browser    # Playwright가 있으면 브
 | 구현 규칙 | `.claude/skills/html-mockup-build` | 헤더, 메가메뉴, 사이드메뉴, 슬라이더, 스크롤 연출, 반응형, 다크모드, 접근성 규칙 |
 | 분석·검수 | `.claude/skills/design-recon`, `design-qa` | 레퍼런스 측정(안전 원칙 포함), 폭·테마·스크롤 상태별 시각 검수 체크리스트 |
 | 오케스트레이터 | `.claude/skills/mockup-orchestrator` + `.claude/agents/` | 분석가·제작자·검수자 에이전트가 수정 루프를 도는 정밀 모드(Claude Code 전용) |
-| 패턴 카드 | `references/patterns/` | 직접 만든 시안에서 구조·값·규칙만 정제한 카드 22장(쇼핑몰, 병원 외 업종 포함) |
+| 패턴 카드 | `references/patterns/` | 직접 만든 시안에서 구조·값·규칙만 정제한 카드 22장과 한국형 게시판 화면을 정리한 공통 카드 1장(쇼핑몰, 병원 외 업종 포함) |
 | 업종 관행 | `references/industries.md` | 쇼핑몰·병원·세무·교회·공공·행사 등 필수·선택·금지 섹션 |
 | 문구·타이포·원칙 | `references/writing.md`, `korean-typography.md`, `principles.md`, `ai-tells.md` | 업종별 말투, 한글 글자 규칙, 사람 관점 원칙, AI 기본값 패턴 번호 목록 |
 | 검사 도구 | `tools/check_html.py` | 단일 HTML을 오류·주의·미검증으로 판정(항목 37개). `tools/README.md` 참고 |
