@@ -655,9 +655,23 @@ def check_swiper_options(doc: Document) -> list:
     return finding("swiper-options", "Swiper 옵션 규칙을 어긴 곳이 있습니다(목록 의미가 group에 덮이거나, 화면의 모든 슬라이더가 함께 넘어갑니다).", found)
 
 
+UNOBSERVE_REACH = 400
+REVEAL_WORDS = re.compile(r"is-visible|reveal")
+
+
+def reveal_unobserve_hits(doc: Document) -> list:
+    """숫자 올리기·지연 로딩 관찰자의 unobserve는 정상이라, 호출 앞 400자 안에 is-visible·reveal이 있는 것만 센다."""
+    hits = []
+    for block in doc.scripts:
+        for match in re.finditer(r"\bunobserve\s*\(", block.code):
+            if REVEAL_WORDS.search(block.code[max(0, match.start() - UNOBSERVE_REACH):match.start()]):
+                hits.append(f"{block_line(block, match.start())}행: {match.group(0).strip()[:60]}")
+    return hits
+
+
 def check_reveal_rules(doc: Document) -> list:
     """한 번만 재생하는 unobserve, 레이어를 상시 잡는 will-change, 드래그를 막는 Swiper의 .reveal, 첫 화면의 .reveal."""
-    hits = [f"스크립트 {hit}" for hit in code_hits(doc, r"\bunobserve\s*\(")]
+    hits = [f"스크립트 {hit}" for hit in reveal_unobserve_hits(doc)]
     hits += [f"will-change: {d.describe()}" for d in typo.collect_declarations(doc.styles) if d.prop == "will-change"]
     for element in index_classes(doc.text).elements:
         if "reveal" not in element.classes:

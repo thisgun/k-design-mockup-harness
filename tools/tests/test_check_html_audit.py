@@ -41,7 +41,7 @@ def test_good_fixture_passes_reveal_rules():
 
 
 def test_unobserve_call_is_warned_but_comments_and_other_calls_are_not():
-    assert warned(with_script("const io = new IntersectionObserver(() => io.unobserve(document.body));"), "reveal-rules")
+    assert warned(with_script("const io = new IntersectionObserver(() => { document.body.classList.add('is-visible'); io.unobserve(document.body); });"), "reveal-rules")
     assert not warned(with_script("// io.unobserve(el) 는 쓰지 않는다\nio.observe(document.body);"), "reveal-rules")
 
 
@@ -416,3 +416,12 @@ def test_login_search_and_filter_forms_are_not_personal(markup):
 ])
 def test_inquiry_and_subscribe_forms_without_consent_are_still_warned(markup):
     assert "동의" in consent_warning(with_body(markup))
+
+
+# ── 20. unobserve 는 등장 연출 관찰자일 때만(reveal-rules 오판정) ──
+
+def test_unobserve_in_a_reveal_observer_is_warned_but_in_a_count_up_observer_is_not():
+    reveal = "const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('is-visible'); io.unobserve(e.target); } }));"
+    count_up = "const co = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { startCount(e.target); co.unobserve(e.target); } }));"
+    assert warned(with_script(reveal), "reveal-rules")
+    assert not warned(mutate("</body>", f"<script>{count_up}</script></body>"), "reveal-rules")
