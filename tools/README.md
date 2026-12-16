@@ -94,7 +94,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | key | 판정 | 근거 |
 |---|---|---|
 | `keep-all` | CSS 어디에도(토큰 블록 포함) `word-break: keep-all`이 없음 | KT 1절, AT KR-2 |
-| `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 쉼표로 묶인 모든 선택자가 라틴 전용인 규칙은 제외. 라틴 전용 = 한국어가 아닌 `:lang(…)`으로 좁혀졌거나, 단순 클래스(`.name`, `tag.name`)이고 문서에 그 요소가 있으며 그 요소들의 글자(자손 포함, 스크립트·주석 제외)에 한글(가-힣)이 하나도 없음(로고 글자 "T" 같은 경우). 요소가 없거나 선택자가 복잡하면(자손·의사 클래스·여러 클래스) 기존대로 걸린다 | KT 4절, AT KR-3 |
+| `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 쉼표로 묶인 모든 선택자가 라틴 전용인 규칙은 제외. 라틴 전용 = 한국어가 아닌 `:lang(…)`으로 좁혀졌거나, 단순 클래스(`.name`, `tag.name`)이고 문서에 그 요소가 있으며 그 요소들의 글자(자손 포함, 스크립트·주석 제외)에 한글(가-힣)이 하나도 없음(로고 글자 "T" 같은 경우). 요소가 없거나 선택자가 복잡하면(자손·의사 클래스·여러 클래스) 기존대로 걸린다. 또 정적 마크업에 한글이 든 `em`·`i`·`cite`·`address`가 있는데 그 태그(또는 `*`)에 `font-style: normal`을 거는 규칙이 없으면 세부에 걸린다(브라우저 기본 이탤릭). `.prose em`처럼 조상이 붙은 선택자도 인정하고, 라틴 글자만 든 `<i class="icon">`는 보지 않는다 | KT 4절, AT KR-3 |
 | `input-font-size` | `input`·`select`·`textarea` 선택자(속성 선택자·`.input` 같은 클래스·`::placeholder` 제외)의 `font-size`가 숫자 하나로 16px(1rem) 미만 | KT 3절(iOS 확대) |
 | `body-line-height` | `body`·`html`·`:root`·`p` 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.5 미만 | KT 2절, AT KR-5 |
 | `tell-gradient-text` | `background-clip: text`(`-webkit-` 포함)가 있음 | AT TY-3 |
@@ -163,6 +163,6 @@ python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest
 - 인터넷이 없으면 Swiper를 받지 못해 `b-swiper`·`b-console` 등이 실패한다. 결과를 비교할 때 같은 환경에서 돌린다.
 - 금지 단어는 목록에 적은 낱말을 그대로 찾을 뿐이다. 목록에 없는 상표나 실제 주소·전화번호는 잡지 못한다.
 - 한글 타이포·패턴 검사는 주로 CSS 선언의 모양을 보고, 마크업은 정적 요소의 클래스와 글자만 본다. 스크립트가 만들거나 `textContent`로 채우는 요소는 보지 않는다.
-- `korean-italic`: 글자 내용으로 빼 주는 것은 단순 클래스 선택자뿐이다. `.logo .mark`처럼 복잡한 선택자는 라틴 글자만 담겨도 걸린다(`:lang(en)`으로 좁히거나 단순 클래스로 쓰면 빠진다). 반대로 정적 요소는 라틴 글자뿐인데 스크립트가 나중에 한글을 넣는 클래스는 놓친다. `font: italic …` 단축 속성, 인라인 `style`, 브라우저 기본 이탤릭(`em`·`i`)은 보지 않는다.
+- `korean-italic`: 글자 내용으로 빼 주는 것은 단순 클래스 선택자뿐이다. `.logo .mark`처럼 복잡한 선택자는 라틴 글자만 담겨도 걸린다(`:lang(en)`으로 좁히거나 단순 클래스로 쓰면 빠진다). 반대로 정적 요소는 라틴 글자뿐인데 스크립트가 나중에 한글을 넣는 클래스는 놓친다. `font: italic …` 단축 속성과 인라인 `style`은 보지 않는다. 기본 이탤릭 되돌림은 규칙의 유무만 보고(`em`에만 걸고 `cite`는 빠뜨리면 `cite`를 잡는다), 되돌림 규칙이 실제로 그 요소에 이기는지(명시도, 더 늦은 `italic`)는 따지지 않는다.
 - `tell-eyebrow`: `text-transform: uppercase` + 양수 자간 규칙만 본다. 대문자로 직접 쓴 영문(`NEW`), 대소문자 섞인 영문 라벨(`Best Seller`), 자간이 좁은 라벨, 한글 라벨은 잡지 못한다. 요소 수는 정적 마크업만 세므로 데이터 배열로 렌더한 라벨은 세지 않는다. 주어 선택자의 클래스·태그만 맞추므로 `.dark .eyebrow`처럼 조상 조건이 붙은 규칙은 그 조상 밖의 `.eyebrow`까지 센다.
 - `tell-emoji`는 스크립트가 넣는 글자를 보지 않는다. 나머지 `ai-tells.md` 항목(레이아웃, 색, 카피)은 사람이 본다.

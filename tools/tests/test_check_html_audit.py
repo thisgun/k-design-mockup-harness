@@ -129,3 +129,42 @@ def test_theme_meta_accepts_other_media_spellings_and_reversed_order():
     reordered = mutate(LIGHT_THEME_COLOR + DARK_THEME_COLOR, DARK_THEME_COLOR + LIGHT_THEME_COLOR.replace("(prefers-color-scheme: light)", "(prefers-color-scheme:light)"))
     assert not warned(reordered, "theme-meta")
     assert not warned(mutate(COLOR_SCHEME_META, '<meta name="color-scheme" content="dark light">\n'), "theme-meta")
+
+
+# ── 9. 한글이 든 em·i·cite·address의 기본 이탤릭(korean-italic) ──
+
+NORMAL_RULE = "em, i, cite, address { font-style: normal; }"
+
+
+def italic_details(text: str) -> str:
+    found = static(text)
+    return " ".join(details(found, "korean-italic")) if "korean-italic" in keys(found, ch.WARN) else ""
+
+
+@pytest.mark.parametrize("tag", ["em", "i", "cite", "address"])
+def test_hangul_in_native_italic_tag_without_normal_rule_is_warned(tag):
+    assert f"<{tag}>" in italic_details(with_body(f"<p><{tag}>모든 상품</{tag}></p>"))
+
+
+def with_markup_and_rule(markup: str, rule: str) -> str:
+    return mutate("</main>", markup + "</main>").replace("</style>", rule + "\n</style>")
+
+
+def test_a_normal_rule_for_the_tags_clears_the_warning():
+    markup = "<p><em>모든 상품</em> <cite>새벽정원</cite></p>"
+    assert not italic_details(with_markup_and_rule(markup, NORMAL_RULE))
+    assert not italic_details(with_markup_and_rule(markup, ".prose em, cite { font-style: normal !important; }"))
+
+
+def test_a_normal_rule_for_only_some_of_the_used_tags_still_warns():
+    text = mutate("</main>", "<p><em>모든</em> <cite>새벽정원</cite></p></main>").replace("</style>", "em { font-style: normal; }\n</style>")
+    assert "<cite>" in italic_details(text) and "<em>" not in italic_details(text)
+
+
+def test_latin_only_native_italic_tags_and_icon_elements_are_not_warned():
+    assert not italic_details(with_body('<p><em>New</em> <i class="icon-star" aria-hidden="true"></i></p>'))
+
+
+def test_native_italic_in_scripts_and_comments_is_ignored():
+    assert not italic_details(with_body("<!-- <em>모든 상품</em> -->"))
+    assert not italic_details(with_script("const html = '<em>모든 상품</em>';"))

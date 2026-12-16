@@ -54,6 +54,10 @@ class ClassIndex:
         """tag(없으면 아무 태그)와 클래스 name을 가진 요소들."""
         return tuple(e for e in self.elements if e.matches(tag, frozenset({name})))
 
+    def tagged(self, *tags: str) -> tuple:
+        """클래스와 관계없이 태그가 tags 중 하나인 요소들(색인에 넣은 것만)."""
+        return tuple(e for e in self.elements if e.tag in tags)
+
     def count_matching(self, subjects: Iterable[Subject]) -> int:
         """주어 목록 중 하나라도 맞는 요소 수. 한 요소는 한 번만 센다."""
         wanted = tuple(subjects)
@@ -118,13 +122,13 @@ class _ClassCollector(HTMLParser):
         del self.stack[depth:]
 
 
-def index_classes(text: str) -> ClassIndex:
-    """class 속성을 가진 요소를 문서 순서대로 모은다(class가 비면 넣지 않는다)."""
+def index_classes(text: str, also_tags: frozenset = frozenset()) -> ClassIndex:
+    """class 속성을 가진 요소와 also_tags의 태그를 문서 순서대로 모은다(클래스가 없는 요소는 클래스 조회에 맞지 않는다)."""
     collector = _ClassCollector()
     collector.feed(text)
     collector.close()
     return ClassIndex(tuple(Element(o.tag, o.classes, "".join(o.chunks), o.line, o.section)
-                            for o in collector.done if o.classes))
+                            for o in collector.done if o.classes or o.tag in also_tags))
 
 
 def simple_class(selector: str) -> tuple | None:

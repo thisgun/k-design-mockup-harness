@@ -40,6 +40,7 @@ FONT_LINE_HEIGHT = re.compile(r"/\s*(\d*\.?\d+)(?![\w%.(])")
 TRACKING = re.compile(r"^\s*(\d*\.?\d+)\s*(em|rem|px)\s*(?:!important)?\s*$", re.IGNORECASE)
 KEEP_ALL = re.compile(r"^\s*keep-all\b", re.IGNORECASE)
 ITALIC = re.compile(r"^\s*(?:italic|oblique)\b", re.IGNORECASE)
+NORMAL = re.compile(r"^\s*normal\b", re.IGNORECASE)
 UPPERCASE = re.compile(r"^\s*uppercase\b", re.IGNORECASE)
 CLIP_TEXT = re.compile(r"(?<![\w-])text(?![\w-])", re.IGNORECASE)
 LANG_ARG = re.compile(r":lang\(\s*([\w-]+)", re.IGNORECASE)
@@ -48,6 +49,8 @@ ATTRIBUTE = re.compile(r"\[[^\]]*\]")
 TAG = re.compile(r"<[^>]*>")
 HANGUL = re.compile(r"[가-힣]")
 NO_MARKUP = ClassIndex()
+NATIVE_ITALIC_TAGS = frozenset({"em", "i", "cite", "address"})
+UNIVERSAL = re.compile(r"(?<![\w-])\*(?![=\w-])")
 BODY_SELECTORS = frozenset({"body", "html", ":root", "p"})
 CLIP_PROPS = frozenset({"background-clip", "-webkit-background-clip"})
 
@@ -154,14 +157,37 @@ def is_latin_only(selector: str, classes: ClassIndex = NO_MARKUP) -> bool:
     return bool(parts) and all(is_latin_part(part, classes) for part in parts)
 
 
+def resets_italic(decls: tuple, tag: str) -> bool:
+    """font-style: normal을 tag(또는 전체 선택자 *)에 거는 규칙이 있는가. 앞에 조상이 붙은 선택자(.prose em)도 인정한다."""
+    named = re.compile(rf"(?<![\w.#:-]){tag}(?![\w-])")
+    return any(d.prop == "font-style" and NORMAL.match(d.value)
+               and any(named.search(plain) or UNIVERSAL.search(plain) for plain in (ATTRIBUTE.sub("", part) for part in selectors_of(d)))
+               for d in decls)
+
+
+def native_italic_hits(decls: tuple, classes: ClassIndex) -> tuple:
+    """한글이 든 em·i·cite·address는 font-style: normal 규칙이 없으면 브라우저 기본 이탤릭으로 그려진다."""
+    hits = []
+    for tag in sorted(NATIVE_ITALIC_TAGS):
+        shown = [e for e in classes.tagged(tag) if HANGUL.search(e.text)]
+        if shown and not resets_italic(decls, tag):
+            hits.append(f"{shown[0].line}행 <{tag}> 한글 {len(shown)}곳, font-style: normal 규칙 없음")
+    return tuple(hits)
+
+
 def check_korean_italic(decls: tuple, classes: ClassIndex = NO_MARKUP) -> tuple:
     hits = tuple(d.describe() for d in decls
                  if d.prop == "font-style" and ITALIC.match(d.value) and not d.in_token and not is_latin_only(d.selector, classes))
-    if not hits:
+    native = native_italic_hits(decls, classes)
+    if not hits and not native:
         return ()
-    message = (f"font-style: italic/oblique가 {len(hits)}곳 있습니다(ai-tells.md {ITALIC_ID}). 한글 글꼴에는 이탤릭이 없어 "
-               "브라우저가 글자를 억지로 기울입니다. 강조는 굵기나 색으로 합니다.")
-    return (Problem("korean-italic", message, hits),)
+    if hits:
+        message = (f"font-style: italic/oblique가 {len(hits)}곳 있습니다(ai-tells.md {ITALIC_ID}). 한글 글꼴에는 이탤릭이 없어 "
+                   "브라우저가 글자를 억지로 기울입니다. 강조는 굵기나 색으로 합니다.")
+    else:
+        message = (f"한글이 든 em·i·cite·address의 기본 이탤릭을 되돌리지 않았습니다(ai-tells.md {ITALIC_ID}). "
+                   "em, i, cite, address { font-style: normal; }을 둡니다.")
+    return (Problem("korean-italic", message, hits + native),)
 
 
 def targets_form_control(decl: CssDecl) -> bool:
@@ -291,7 +317,7 @@ def check_emoji(text: str) -> tuple:
 def typography_problems(styles: Iterable[StyleLike], text: str) -> list:
     """모든 타이포·패턴 검사를 돌려 Problem 목록을 돌려준다. 이탤릭·라벨 검사는 마크업의 클래스 요소도 본다."""
     decls = collect_declarations(styles)
-    classes = index_classes(text)
+    classes = index_classes(text, NATIVE_ITALIC_TAGS)
     css_checks = (
         check_keep_all, partial(check_korean_italic, classes=classes), check_input_font_size,
         check_body_line_height, check_gradient_text, partial(check_eyebrow, classes=classes),
