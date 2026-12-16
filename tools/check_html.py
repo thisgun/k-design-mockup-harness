@@ -97,6 +97,8 @@ CHECKS = {
     "korean-italic": CheckInfo("한글 이탤릭(font-style: italic)", WARN, f"{KOREAN_TYPO} 굵기·기울임, {TELLS} {typo.ITALIC_ID}"),
     "input-font-size": CheckInfo("입력 칸 글자 16px 미만", WARN, f"{KOREAN_TYPO} 글자 크기(입력 칸, iOS 확대)"),
     "body-line-height": CheckInfo("본문 행간 1.5 미만", WARN, f"{KOREAN_TYPO} 행간, {TELLS} {typo.LINE_HEIGHT_ID}"),
+    "heading-line-height": CheckInfo("제목(h1~h3) 행간 1.15 미만", WARN, f"{MOCKUP} 한글 타이포(행간), {KOREAN_TYPO} 행간"),
+    "korean-letter-spacing": CheckInfo("한글에 양수 letter-spacing", WARN, f"{MOCKUP} 한글 타이포(자간), {KOREAN_TYPO} 자간"),
     "tell-gradient-text": CheckInfo("그라데이션 글자(background-clip: text)", WARN, f"{TELLS} {typo.GRADIENT_TEXT_ID}"),
     "tell-eyebrow": CheckInfo("대문자·넓은 자간 라벨 반복", WARN, f"{TELLS} {typo.EYEBROW_ID}, {KOREAN_TYPO} 영문 라벨"),
     "tell-emoji": CheckInfo("화면 글자의 이모지 3개 이상", WARN, f"{TELLS} {typo.EMOJI_ID}, references/writing.md 5절"),

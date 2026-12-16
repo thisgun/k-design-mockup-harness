@@ -168,3 +168,51 @@ def test_latin_only_native_italic_tags_and_icon_elements_are_not_warned():
 def test_native_italic_in_scripts_and_comments_is_ignored():
     assert not italic_details(with_body("<!-- <em>모든 상품</em> -->"))
     assert not italic_details(with_script("const html = '<em>모든 상품</em>';"))
+
+
+# ── 10. 제목 행간 1.15 미만(heading-line-height)과 한글 양수 자간(korean-letter-spacing) ──
+
+def lines_of(text: str, key: str) -> str:
+    found = static(text)
+    return " ".join(details(found, key)) if key in keys(found, ch.WARN) else ""
+
+
+@pytest.mark.parametrize("rule", ["h1 { line-height: 1; }", "h2 { line-height: 1.1 !important; }", "h3 { line-height: 0.9; }",
+                                  "h2 { font: 700 2rem/1.05 var(--font); }", "@media (min-width: 960px) { h2 { line-height: 1.0; } }"])
+def test_heading_tag_line_height_below_1_15_is_warned(rule):
+    assert lines_of(with_css(rule), "heading-line-height")
+
+
+def test_class_on_a_heading_element_counts_but_class_on_other_elements_does_not():
+    assert lines_of(with_markup_and_rule("", ".sec-title { line-height: 1.1; }").replace('<h2 id="best-title">', '<h2 id="best-title" class="sec-title">'), "heading-line-height")
+    other = with_markup_and_rule('<p class="sec-title">안내</p>', ".sec-title { line-height: 1.1; }")
+    assert not lines_of(other, "heading-line-height")
+
+
+@pytest.mark.parametrize("rule", ["h2 { line-height: 1.15; }", "h2 { line-height: 1.3; }", "h4 { line-height: 1; }",
+                                  "h2 { line-height: var(--lh); }", "h2 { line-height: 24px; }", "p { line-height: 1; }"])
+def test_other_line_heights_are_not_heading_warnings(rule):
+    assert not lines_of(with_css(rule), "heading-line-height")
+
+
+def tracked(rule: str, markup: str) -> str:
+    return lines_of(with_markup_and_rule(markup, rule), "korean-letter-spacing")
+
+
+def test_positive_letter_spacing_on_hangul_elements_is_warned():
+    assert tracked(".label-ko { letter-spacing: 0.12em; }", '<p class="label-ko">이번 주 혜택</p>')
+    assert tracked("h2 { letter-spacing: 1px; }", "")
+    assert tracked("@media (min-width: 960px) { .label-ko { letter-spacing: .05rem; } }", '<p class="label-ko">이번 주 혜택</p>')
+
+
+@pytest.mark.parametrize("rule, markup", [
+    (".tag { letter-spacing: 0.12em; }", '<p class="tag">NEW ARRIVAL</p>'),
+    (".label-ko { letter-spacing: -0.02em; }", '<p class="label-ko">이번 주 혜택</p>'),
+    (".label-ko { letter-spacing: 0; }", '<p class="label-ko">이번 주 혜택</p>'),
+    (".label-ko { letter-spacing: var(--track); }", '<p class="label-ko">이번 주 혜택</p>'),
+    (".unused { letter-spacing: 0.1em; }", ""),
+    (".card .label-ko { letter-spacing: 0.1em; }", '<div class="card"><p class="label-ko">이번 주 혜택</p></div>'),
+    (":root { --tracking: 0.1em; }", '<p class="label-ko">이번 주 혜택</p>'),
+])
+def test_other_letter_spacing_is_not_a_hangul_warning(rule, markup):
+    assert not tracked(rule, markup)

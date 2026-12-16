@@ -88,7 +88,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `long-swipes` | `new Swiper`가 있는데 `longSwipesRatio`가 없음 | MB 슬라이더 드래그 민감도 |
 | `reveal-rules` | 스크립트(주석 제외)에 `unobserve(` 호출, CSS 어디든 `will-change` 선언, `swiper`와 `reveal` 클래스를 함께 가진 요소, `data-section="hero"` 또는 `"header"` 안(자신 포함)의 `.reveal`. 걸린 곳을 세부에 나열한다. 양방향 재생이 깨지거나 첫 화면이 비거나 슬라이더가 안 끌리는 구현을 모양으로 잡는다 | MB 스크롤 등장 연출(`unobserve`·`will-change`·Swiper·히어로), FP §5 ⑦ |
 
-### 주의 (정적, 한글 타이포·AI 기본값 패턴, 7개 항목)
+### 주의 (정적, 한글 타이포·AI 기본값 패턴, 9개 항목)
 구현은 `check_html_typo.py`. 근거 약어: **KT** = `references/korean-typography.md`, **AT** = `references/ai-tells.md`(번호는 그 문서의 항목). 모두 `<style>`(주석·문자열 제외)만 보고, `var()`·`calc()`·`clamp()` 같은 동적 값은 판정하지 않는다.
 
 | key | 판정 | 근거 |
@@ -97,6 +97,8 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 쉼표로 묶인 모든 선택자가 라틴 전용인 규칙은 제외. 라틴 전용 = 한국어가 아닌 `:lang(…)`으로 좁혀졌거나, 단순 클래스(`.name`, `tag.name`)이고 문서에 그 요소가 있으며 그 요소들의 글자(자손 포함, 스크립트·주석 제외)에 한글(가-힣)이 하나도 없음(로고 글자 "T" 같은 경우). 요소가 없거나 선택자가 복잡하면(자손·의사 클래스·여러 클래스) 기존대로 걸린다. 또 정적 마크업에 한글이 든 `em`·`i`·`cite`·`address`가 있는데 그 태그(또는 `*`)에 `font-style: normal`을 거는 규칙이 없으면 세부에 걸린다(브라우저 기본 이탤릭). `.prose em`처럼 조상이 붙은 선택자도 인정하고, 라틴 글자만 든 `<i class="icon">`는 보지 않는다 | KT 4절, AT KR-3 |
 | `input-font-size` | `input`·`select`·`textarea` 선택자(속성 선택자·`.input` 같은 클래스·`::placeholder` 제외)의 `font-size`가 숫자 하나로 16px(1rem) 미만 | KT 3절(iOS 확대) |
 | `body-line-height` | `body`·`html`·`:root`·`p` 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.5 미만 | KT 2절, AT KR-5 |
+| `heading-line-height` | `h1`~`h3` 태그 선택자, 또는 문서에서 `h1`~`h3` 요소에 붙은 단순 클래스 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.15 미만 | MB 한글 타이포(행간)(「1.15 미만 금지」), KT 2절 |
+| `korean-letter-spacing` | 토큰 블록 밖 `letter-spacing`이 양수(단위 있는 숫자)이고, 선택자가 태그 하나나 단순 클래스이며 그 요소들의 글자에 한글이 하나라도 있음. 문서에 그 요소가 없으면 걸지 않는다 | MB 한글 타이포(자간)(「한글에 양수 자간을 쓰지 않는다」), KT 2절 |
 | `tell-gradient-text` | `background-clip: text`(`-webkit-` 포함)가 있음 | AT TY-3 |
 | `tell-eyebrow` | `text-transform: uppercase`와 양수 `letter-spacing`(0.08em·rem 이상 또는 1px 이상)을 함께 가진 선택자가 3개 이상(쉼표로 묶인 선택자는 따로 세고, 같은 선택자의 두 규칙에 나뉘어 있어도 센다), 또는 그 선택자들의 주어(마지막 복합 선택자의 태그·클래스)에 맞는 마크업 요소가 3개 이상(`.eyebrow` 하나를 모든 섹션에 붙인 경우. 한 요소는 한 번만 센다) | AT TY-2·KR-4, KT 7절 |
 | `tell-emoji` | 화면 글자(스크립트·스타일·template·주석·태그 속성 제외, 문자 참조는 풀어서)에 이모지가 3개 이상. 이모지로 기본 표시되는 문자만 센다(×·›···★·✓ 같은 단순 기호는 제외, 뒤에 U+FE0F가 붙으면 셈). 결합 이모지·국기는 하나로 센다 | AT IC-1, `references/writing.md` 5절 |

@@ -50,6 +50,9 @@ TAG = re.compile(r"<[^>]*>")
 HANGUL = re.compile(r"[가-힣]")
 NO_MARKUP = ClassIndex()
 NATIVE_ITALIC_TAGS = frozenset({"em", "i", "cite", "address"})
+HEADING_TAGS = frozenset({"h1", "h2", "h3"})
+MIN_HEADING_LINE_HEIGHT = 1.15
+TAG_ONLY = re.compile(r"^[a-zA-Z][\w-]*$")
 UNIVERSAL = re.compile(r"(?<![\w-])\*(?![=\w-])")
 BODY_SELECTORS = frozenset({"body", "html", ":root", "p"})
 CLIP_PROPS = frozenset({"background-clip", "-webkit-background-clip"})
@@ -237,6 +240,58 @@ def check_body_line_height(decls: tuple) -> tuple:
     return (Problem("body-line-height", message, tuple(hits)),)
 
 
+def targets_heading(part: str, classes: ClassIndex) -> bool:
+    """h1~h3 태그 선택자이거나, 문서에서 h1~h3 요소에 붙은 단순 클래스 선택자."""
+    if part.lower() in HEADING_TAGS:
+        return True
+    simple = simple_class(part)
+    return bool(simple) and any(element.tag in HEADING_TAGS for element in classes.matching(*simple))
+
+
+def check_heading_line_height(decls: tuple, classes: ClassIndex = NO_MARKUP) -> tuple:
+    hits = []
+    for decl in decls:
+        number = line_height_number(decl)
+        if number is not None and number < MIN_HEADING_LINE_HEIGHT and any(targets_heading(part, classes) for part in selectors_of(decl)):
+            hits.append(decl.describe())
+    if not hits:
+        return ()
+    message = (f"제목(h1~h3) 행간이 1.15보다 좁은 곳이 {len(hits)}곳 있습니다(html-mockup-build 한글 타이포). "
+               "한글 제목은 1.2~1.35를 씁니다. 줄이 겹쳐 읽기 어렵습니다.")
+    return (Problem("heading-line-height", message, tuple(hits)),)
+
+
+def has_hangul_elements(part: str, classes: ClassIndex) -> bool:
+    """태그만 있는 선택자이거나 단순 클래스 선택자이고, 그 요소들의 글자에 한글이 하나라도 있으면 참."""
+    simple = simple_class(part)
+    if TAG_ONLY.match(part):
+        elements = classes.tagged(part.lower())
+    else:
+        elements = classes.matching(*simple) if simple else ()
+    return any(HANGUL.search(element.text) for element in elements)
+
+
+def tracking_tags(decls: tuple) -> frozenset:
+    """letter-spacing 규칙이 태그 선택자로 거는 태그들(마크업 색인에 넣어야 글자를 볼 수 있다)."""
+    return frozenset(part.lower() for d in decls if d.prop == "letter-spacing" for part in selectors_of(d) if TAG_ONLY.match(part))
+
+
+def is_positive_tracking(value: str) -> bool:
+    match = TRACKING.match(value)
+    return bool(match) and float(match.group(1)) > 0
+
+
+def check_korean_letter_spacing(decls: tuple, classes: ClassIndex = NO_MARKUP) -> tuple:
+    hits = [d.describe() for d in decls
+            if d.prop == "letter-spacing" and not d.in_token and is_positive_tracking(d.value)
+            and any(has_hangul_elements(part, classes) for part in selectors_of(d))]
+    if not hits:
+        return ()
+    message = (f"한글이 든 요소에 양수 letter-spacing을 건 곳이 {len(hits)}곳 있습니다(html-mockup-build 한글 타이포). "
+               "한글은 자간을 벌리지 않습니다. 본문은 -0.01~-0.02em, 큰 제목은 -0.02~-0.03em, 12~13px 글자는 0입니다.")
+    return (Problem("korean-letter-spacing", message, tuple(hits)),)
+
+
 # ── AI 기본값 패턴 ──
 
 def check_gradient_text(decls: tuple) -> tuple:
@@ -317,9 +372,10 @@ def check_emoji(text: str) -> tuple:
 def typography_problems(styles: Iterable[StyleLike], text: str) -> list:
     """모든 타이포·패턴 검사를 돌려 Problem 목록을 돌려준다. 이탤릭·라벨 검사는 마크업의 클래스 요소도 본다."""
     decls = collect_declarations(styles)
-    classes = index_classes(text, NATIVE_ITALIC_TAGS)
+    classes = index_classes(text, NATIVE_ITALIC_TAGS | tracking_tags(decls))
     css_checks = (
         check_keep_all, partial(check_korean_italic, classes=classes), check_input_font_size,
-        check_body_line_height, check_gradient_text, partial(check_eyebrow, classes=classes),
+        check_body_line_height, partial(check_heading_line_height, classes=classes),
+        partial(check_korean_letter_spacing, classes=classes), check_gradient_text, partial(check_eyebrow, classes=classes),
     )
     return [problem for check in css_checks for problem in check(decls)] + list(check_emoji(text))
