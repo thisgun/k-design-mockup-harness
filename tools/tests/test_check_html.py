@@ -118,6 +118,7 @@ def test_line_limits(extra, expected):
 def test_line_limit_basis_quotes_the_same_numbers():
     assert (ch.SOFT_LINE_LIMIT, ch.HARD_LINE_LIMIT) == (1500, 2000)
     assert "1,500" in ch.CHECKS["lines"].basis and "2,000" in ch.CHECKS["lines"].basis
+    assert "상한" in ch.CHECKS["lines"].basis and "이내 권장" not in ch.CHECKS["lines"].basis
 
 
 def test_lang_accepts_regional_korean_and_reports_missing_html():

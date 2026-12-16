@@ -70,7 +70,7 @@ CHECKS = {
     "h1": CheckInfo("<h1> 정확히 1개", ERROR, f"{MOCKUP} 접근성·성능(시맨틱)"),
     "landmarks": CheckInfo("header·nav·main·footer", ERROR, f"{MOCKUP} 접근성·성능, {FROM_PROMPT} §5 ⑧"),
     "forbid": CheckInfo("금지 단어", ERROR, "C8, CLAUDE.md 레퍼런스 흔적 금지"),
-    "lines": CheckInfo("줄 수", WARN, f"{FROM_PROMPT}({SOFT_LINE_LIMIT:,}줄 이내 권장), {HARD_LINE_LIMIT:,} 초과는 오류"),
+    "lines": CheckInfo("줄 수", WARN, f"{FROM_PROMPT}({SOFT_LINE_LIMIT:,}줄 상한, 보통 1,100~1,400줄), {HARD_LINE_LIMIT:,} 초과는 오류"),
     "swiper-dcl": CheckInfo("new Swiper를 DOMContentLoaded에서 초기화", WARN, f"C11, {FROM_PROMPT} 스크립트 실행 순서"),
     "swiper-guard": CheckInfo("typeof Swiper 가드", WARN, f"C11, {MOCKUP} 슬라이더 초기화 시점"),
     "theme-init": CheckInfo("<head>의 data-theme 초기화 인라인 스크립트", WARN, f"C7, {FROM_PROMPT} 테마 초기화"),
@@ -394,7 +394,7 @@ def check_lines(doc: Document) -> list:
     if count > HARD_LINE_LIMIT:
         return finding("lines", f"{count}줄입니다. {HARD_LINE_LIMIT:,}줄을 넘으면 오류입니다.", level=ERROR)
     if count > SOFT_LINE_LIMIT:
-        return finding("lines", f"{count}줄입니다. {SOFT_LINE_LIMIT:,}줄 이내를 권장합니다.")
+        return finding("lines", f"{count}줄입니다. {SOFT_LINE_LIMIT:,}줄 상한(보통 1,100~1,400줄)을 넘었습니다.")
     return []
 
 
