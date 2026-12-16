@@ -234,6 +234,19 @@ MEGA_OPEN_JS = """() => { """ + VISIBLE_JS + """
   const h = document.querySelector('header'); if (h && h.classList.contains('is-mega-open')) return true;
   return vis(document.getElementById(t.getAttribute('aria-controls'))); }"""
 
+MEGA_CLOSED_FOCUSABLE_JS = """() => {
+  const t = document.querySelector('[data-check-mega]');
+  const panels = new Set([document.getElementById(t && t.getAttribute('aria-controls')), ...document.querySelectorAll('header .mega')]);
+  const out = [];
+  for (const panel of panels) {
+    if (!panel) continue;
+    for (const el of panel.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')) {
+      if (el.tabIndex < 0 || el.closest('[inert]') || !el.checkVisibility({ visibilityProperty: true })) continue;
+      out.push((el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30));
+    }
+  }
+  return [...new Set(out)]; }"""
+
 DIALOG_BOX_JS = """() => { const d = document.querySelector('dialog[open]'); if (!d) return null;
   const r = d.getBoundingClientRect(); return { left: r.left, right: r.right, width: innerWidth, height: innerHeight }; }"""
 
@@ -392,6 +405,10 @@ def check_mega(browser, url: str, errors: list):
         label = page.evaluate(MARK_JS, [MEGA_SELECTORS, "data-check-mega", False])
         if label is None:
             return "1440에서 메가메뉴 트리거(header nav의 [data-mega] 또는 aria-controls 버튼)를 찾지 못했습니다.", []
+        reachable = page.evaluate(MEGA_CLOSED_FOCUSABLE_JS)
+        if reachable:
+            return (f"닫힌 메가메뉴 판의 링크·버튼 {len(reachable)}개가 Tab 포커스와 클릭을 받습니다"
+                    "(닫을 때 opacity 와 함께 visibility: hidden 을 둡니다).", reachable)
         page.hover("[data-check-mega]")
         if not waits(page, MEGA_OPEN_JS):
             return f"메인메뉴 '{label}'에 마우스를 올려도 메가메뉴가 열리지 않습니다.", []

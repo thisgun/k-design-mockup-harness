@@ -110,7 +110,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `b-squeezed` | 다섯 폭에서 글자 12자 이상인 글 요소(`p`, `li`, `h1`~`h4`, `dd`, `dt`, `figcaption`, `blockquote`)가 글자 6개 폭보다 좁은 칸에서 5줄 이상으로 접힘. 격자 칸 지정이 다른 규칙에 덮여 카드가 좁아질 때 생기며 가로 넘침이 없어 `b-overflow`로는 보이지 않는다 | C6 |
 | `b-swiper` | `.swiper`가 없거나 `swiper-initialized`가 아닌 것이 있음 | C11, C5 |
 | `b-header` | 1440에서 스크롤 0일 때 `is-scrolled`가 없고, 600px 스크롤하면 생기고, 0으로 돌아오면 사라지는지(헤더 자신·조상·자손 중 하나에 붙으면 인정) | C3 |
-| `b-mega` | 1440에서 `header nav [data-mega]`(없으면 `aria-controls` 버튼) 첫 항목에 hover하면 `aria-expanded="true"`, 헤더 `is-mega-open`, 또는 `aria-controls` 패널이 보이는지 | C4 |
+| `b-mega` | 1440에서 `header nav [data-mega]`(없으면 `aria-controls` 버튼) 첫 항목에 hover하면 `aria-expanded="true"`, 헤더 `is-mega-open`, 또는 `aria-controls` 패널이 보이는지. 그 전에, 닫힌 판(`aria-controls` 대상과 `header .mega`) 안의 링크·버튼이 Tab 포커스를 받지 않는지(`visibility: hidden`, `display: none`, `inert`, `tabindex="-1"` 가운데 하나면 통과. `opacity: 0`만이면 실패) | C4 |
 | `b-drawer` | 375에서 보이는 `[aria-controls][aria-expanded]`(dialog를 가리키는 것 우선)를 누르면 `dialog[open]`, 왼쪽에 붙음, 딤 클릭으로 닫힘, Esc로 닫힘 | C6, MB 모바일 사이드메뉴 |
 | `b-reduced` | `reduced_motion="reduce"`에서 정지·재생·pause·play 버튼이 보이지 않는지 | C12 |
 | `b-dark` | 1440(라이트 설정)에서 다크 토글을 최대 두 번 눌러 `data-theme="dark"`가 되는지 | C7 |
@@ -126,7 +126,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | C1 단일 파일·외부 라이브러리 | `external`, `local-address` |
 | C2 색 리터럴 | `css-color`, `inline-color` |
 | C3 투명→스크롤 헤더 | `b-header`(배경·글자색 변화 자체는 보지 않음) |
-| C4 메가메뉴 | `b-mega`(hover만; 키보드는 보지 않음) |
+| C4 메가메뉴 | `b-mega`(hover로 열리는지와 닫힌 판이 포커스를 받지 않는지. 키보드로 여는 동작은 보지 않음) |
 | C5 드래그 | `css-mode`, `b-swiper`(실제 드래그는 보지 않음) |
 | C6 가로 넘침·사이드메뉴 | `viewport`, `dialog-drawer`, `b-overflow`, `b-drawer` |
 | C7 다크·대비 | `theme-init`, `theme-toggle`, `b-dark`, `b-contrast`(그림·그라데이션 위 글자는 보지 않음) |

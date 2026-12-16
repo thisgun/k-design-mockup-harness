@@ -620,3 +620,18 @@ def test_real_browser_catches_broken_copy(tmp_path):
     broken.write_text(text, encoding="utf-8")
     results = cb.run_browser_checks(broken)
     assert {r[1] for r in results if r[0] == cb.ERROR} == set(cb.BROWSER_CHECKS)
+
+
+@needs_browser
+def test_real_browser_catches_closed_mega_panel_that_still_takes_focus(tmp_path):
+    # 투명하게만 숨긴 판은 열리기는 하지만, 닫혀 있는 동안에도 링크가 Tab 포커스와 클릭을 받는다
+    text = load("good.html").replace('<div class="mega" id="mega" hidden>', '<div class="mega" id="mega" style="opacity: 0">')
+    text = text.replace("panel.hidden = !open;", "panel.style.opacity = open ? 1 : 0;")
+    broken = tmp_path / "faded-mega.html"
+    broken.write_text(text, encoding="utf-8")
+
+    results = cb.run_browser_checks(broken)
+
+    mega = [r for r in results if r[1] == "b-mega"]
+    assert len(mega) == 1 and mega[0][0] == cb.ERROR
+    assert "포커스" in mega[0][2] and "토너" in mega[0][3]

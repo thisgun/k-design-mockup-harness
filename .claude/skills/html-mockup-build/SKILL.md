@@ -44,7 +44,7 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 
 **접근성**: 트리거는 `<button aria-expanded aria-controls>`로 만든다. Enter·Space로 토글, Esc로 닫고 트리거로 포커스 복귀, 좌우 화살표로 항목 이동, Tab으로 패널 링크 순회가 되어야 한다. hover만으로 열리는 구현은 키보드 사용자가 쓸 수 없어서 금지다. 패널이 헤더의 직계 자식이라 DOM 순서상 Tab이 트리거에서 패널로 가지 않으므로 포커스를 직접 옮긴다: 트리거에서 ↓(또는 열린 상태의 Tab)로 패널 첫 링크로 가고, 패널 마지막 링크에서 Tab이면 패널을 닫고 다음 메뉴 항목으로, 첫 링크에서 Shift+Tab이면 트리거로 돌아온다.
 
-**모션**: `opacity`와 `transform: translateY`만 쓴다. 닫힌 패널이 클릭·포커스를 받지 않도록 `visibility: hidden`을 함께 두되, `visibility`는 애니메이션하지 않고 순간 전환만 한다(예: `transition: opacity .2s, visibility 0s .2s`, 열 때는 지연 0). 높이를 애니메이션하지 않는다. `prefers-reduced-motion`에서는 전환을 0으로 한다. 다크모드에서는 패널 배경·글자·구분선을 토큰으로 정의해 대비를 확보한다.
+**모션**: `opacity`와 `transform: translateY`만 쓴다. 닫힌 패널이 클릭·포커스를 받지 않도록 `visibility: hidden`을 함께 두되, `visibility`는 애니메이션하지 않고 순간 전환만 한다(예: `transition: opacity .2s, visibility 0s .2s`, 열 때는 지연 0). 브라우저 검사 `b-mega`가 닫힌 판의 링크가 포커스를 받는지 본다. 높이를 애니메이션하지 않는다. `prefers-reduced-motion`에서는 전환을 0으로 한다. 다크모드에서는 패널 배경·글자·구분선을 토큰으로 정의해 대비를 확보한다.
 
 ## 히어로
 - 높이는 명세서 값. 헤더 높이만큼 위로 겹치게 두고 텍스트가 헤더와 겹치지 않도록 상단 안쪽 여백을 준다.
