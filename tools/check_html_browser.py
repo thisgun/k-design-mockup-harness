@@ -223,6 +223,10 @@ MARK_JS = """([selectors, mark, preferDialog]) => { """ + VISIBLE_JS + """
     if (preferDialog) {
       const toDialog = found.filter((el) => { const t = document.getElementById(el.getAttribute('aria-controls')); return t && t.tagName === 'DIALOG'; });
       found = toDialog.length ? toDialog : found;
+      // 머리에 검색 dialog 단추가 먼저 있어도 사이드메뉴 단추를 고른다: 이름에 메뉴, 없으면 대상에 drawer 클래스.
+      const named = found.filter((el) => /메뉴|menu/i.test(el.getAttribute('aria-label') || el.textContent));
+      const drawers = found.filter((el) => { const t = document.getElementById(el.getAttribute('aria-controls')); return t && t.classList.contains('drawer'); });
+      found = named.length ? named : drawers.length ? drawers : found;
     }
     if (found.length) { found[0].setAttribute(mark, '1'); return (found[0].getAttribute('aria-label') || found[0].textContent).trim().slice(0, 30); }
   }
@@ -251,9 +255,13 @@ DIALOG_BOX_JS = """() => { const d = document.querySelector('dialog[open]'); if 
   const r = d.getBoundingClientRect(); return { left: r.left, right: r.right, width: innerWidth, height: innerHeight }; }"""
 
 PAUSE_BUTTONS_JS = """() => { """ + VISIBLE_JS + """
+  // 자동 재생 슬라이더의 단추만 본다: 슬라이더 안, 슬라이더를 가리키는 aria-controls, 또는 슬라이더를 품은 같은 칸(형제).
+  const ofSlider = (b) => { const c = document.getElementById(b.getAttribute('aria-controls'));
+    return !!b.closest('.swiper') || !!(c && (c.matches('.swiper') || c.querySelector('.swiper')))
+      || !!(b.parentElement && b.parentElement.querySelector(':scope > .swiper')); };
   return [...document.querySelectorAll('button, [role="button"]')]
-    .filter((b) => /일시\\s*정지|정지|재생|pause|play/i.test([b.getAttribute('aria-label'), b.title, b.className, b.textContent].join(' ')))
-    .filter(vis).map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 30)); }"""
+    .filter((b) => /일시\s*정지|정지|재생|\b(?:pause|play)\b/i.test([b.getAttribute('aria-label'), b.title, b.textContent].join(' ')))
+    .filter(ofSlider).filter(vis).map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 30)); }"""
 
 IS_DARK_JS = "() => document.documentElement.getAttribute('data-theme') === 'dark'"
 DIALOG_OPEN_JS = "() => !!document.querySelector('dialog[open]')"

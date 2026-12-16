@@ -649,3 +649,29 @@ def test_real_browser_catches_closed_mega_panel_that_still_takes_focus(tmp_path)
     mega = [r for r in results if r[1] == "b-mega"]
     assert len(mega) == 1 and mega[0][0] == cb.ERROR
     assert "포커스" in mega[0][2] and "토너" in mega[0][3]
+
+
+def browser_errors(tmp_path, text: str) -> dict:
+    page = tmp_path / "variant.html"
+    page.write_text(text, encoding="utf-8")
+    return {r[1]: r for r in cb.run_browser_checks(page) if r[0] == cb.ERROR}
+
+
+@needs_browser
+def test_real_browser_drawer_picks_menu_button_when_search_dialog_button_comes_first(tmp_path):
+    text = load("good.html").replace(
+        '<button class="icon-btn only-narrow" type="button" aria-controls="menu"',
+        '<button class="icon-btn" type="button" aria-controls="search" aria-expanded="false" aria-label="검색 열기">검</button>'
+        '<button class="icon-btn only-narrow" type="button" aria-controls="menu"', 1)
+    text = text.replace('<dialog class="drawer drawer--left" id="menu"', '<dialog id="search" aria-label="검색"></dialog>\n<dialog class="drawer drawer--left" id="menu"', 1)
+
+    assert "b-drawer" not in browser_errors(tmp_path, text)
+
+
+@needs_browser
+def test_real_browser_reduced_ignores_buttons_that_do_not_pause_a_slider(tmp_path):
+    extra = ('<section><button type="button" class="view-display">목록으로 보기</button>'
+             '<button type="button" class="video-btn">제품 영상 재생</button></section>')
+    text = load("good.html").replace("</main>", extra + "</main>", 1)
+
+    assert "b-reduced" not in browser_errors(tmp_path, text)

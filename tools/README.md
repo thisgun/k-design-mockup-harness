@@ -111,8 +111,8 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `b-swiper` | `.swiper` 가운데 `swiper-initialized`가 아닌 것이 있음. 슬라이더가 없는 페이지는 통과(정적 검사 `swiper-dcl`과 같은 조건부 규칙이고, 직접 만든 슬라이더는 `swiper-dcl`이 잡는다) | C11, C5 |
 | `b-header` | 1440에서 스크롤 0일 때 `is-scrolled`가 없고, 600px 스크롤하면 생기고, 0으로 돌아오면 사라지는지(헤더 자신·조상·자손 중 하나에 붙으면 인정) | C3 |
 | `b-mega` | 1440에서 `header nav [data-mega]`(없으면 `aria-controls` 버튼) 첫 항목에 hover하면 `aria-expanded="true"`, 헤더 `is-mega-open`, 또는 `aria-controls` 패널이 보이는지. 그 전에, 닫힌 판(`aria-controls` 대상과 `header .mega`) 안의 링크·버튼이 Tab 포커스를 받지 않는지(`visibility: hidden`, `display: none`, `inert`, `tabindex="-1"` 가운데 하나면 통과. `opacity: 0`만이면 실패) | C4 |
-| `b-drawer` | 375에서 보이는 `[aria-controls][aria-expanded]`(dialog를 가리키는 것 우선)를 누르면 `dialog[open]`, 왼쪽에 붙음, 딤 클릭으로 닫힘, Esc로 닫힘 | C6, MB 모바일 사이드메뉴 |
-| `b-reduced` | `reduced_motion="reduce"`에서 정지·재생·pause·play 버튼이 보이지 않는지 | C12 |
+| `b-drawer` | 375에서 보이는 `[aria-controls][aria-expanded]`(dialog를 가리키는 것 우선, 여럿이면 이름에 「메뉴」·menu가 있는 것, 없으면 대상 dialog에 `drawer` 클래스가 있는 것, 그래도 없으면 첫 번째)를 누르면 `dialog[open]`, 왼쪽에 붙음, 딤 클릭으로 닫힘, Esc로 닫힘 | C6, MB 모바일 사이드메뉴 |
+| `b-reduced` | `reduced_motion="reduce"`에서 자동 재생 슬라이더의 정지·재생·pause·play 버튼(슬라이더 `.swiper` 안, `aria-controls`로 슬라이더를 가리키는 것, 또는 슬라이더와 같은 칸의 형제)이 보이지 않는지. 클래스 이름은 보지 않고 영문은 낱말 경계로 본다(「제품 영상 재생」 같은 슬라이더 밖 단추는 대상이 아니다) | C12 |
 | `b-dark` | 1440(라이트 설정)에서 다크 토글을 최대 두 번 눌러 `data-theme="dark"`가 되는지 | C7 |
 | `b-word-break` | 다섯 폭에서 `keep-all`이 걸린 글의 낱말(공백으로 나눈 2~20자. 주소·번호처럼 `@`·`:`·`_`·`-`·`//`가 든 것은 뺀다)이 두 줄에 걸친 곳. 칸이 낱말보다 좁거나, 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」)이다. 슬라이더 안은 보지 않는다 | C6, KT 1절 |
 | `b-contrast` | 라이트 다섯 폭과 다크(`prefers-color-scheme: dark`) 1440에서, 화면에 그려진 글자색과 그 글을 덮은 가장 가까운 칠한 바탕색의 대비가 4.5(큰 글자 3) 미만인 곳. 색은 캔버스에 칠해 RGB로 읽는다(oklch 등도 맞게 잰다). 기준에 못 미친 글은 화면 안으로 옮겨 그 자리에 실제로 겹쳐 그려진 요소(`elementsFromPoint`)로 바탕을 다시 확인한다. 히어로처럼 바탕 그림을 형제 층에 둔 짜임을 잘못 재지 않으려는 것이다. 바탕에 그림·그라데이션이나 칠한 가상 요소가 있는 글, 화면 안으로 옮길 수 없는 글(평소 숨은 건너뛰기 링크), 머리(히어로 위에 투명하게 겹친다), 슬라이더, 대화상자, 반투명 글자는 뺀다 | C7, MB 접근성 |
