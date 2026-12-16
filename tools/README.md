@@ -6,7 +6,7 @@
 |---|---|
 | `check_html.py` | 명령줄 진입점, HTML 읽기, 정적 검사, 보고 |
 | `check_html_css.py` | CSS 주석·문자열 가리기, 중괄호 파서, 색 리터럴 찾기, JS 주석 지우기 |
-| `check_html_a11y.py` | 접근성 정적 검사(폼 레이블, 아이콘 이름, 스킵 링크, meta description) |
+| `check_html_a11y.py` | 접근성·폼 정적 검사(폼 레이블, 아이콘 이름, 스킵 링크, meta description, 개인정보 폼의 동의) |
 | `check_html_typo.py` | 한글 타이포·AI 기본값 패턴 정적 검사(아래 「주의 (정적, 한글 타이포·AI 기본값 패턴)」) |
 | `check_html_classes.py` | 마크업 클래스 색인(클래스를 가진 요소의 태그·글자 내용), 단순 클래스·주어 선택자 해석. `korean-italic`·`tell-eyebrow`가 쓴다 |
 | `check_html_browser.py` | `--browser` 검사(Playwright) |
@@ -64,7 +64,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 상한(보통 1,100~1,400줄)」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
-### 주의 (정적, 20개 항목. 그중 `form-label`·`icon-name`은 오류)
+### 주의 (정적, 21개 항목. 그중 `form-label`·`icon-name`은 오류)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
@@ -77,6 +77,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `img-alt` | `alt` 속성 없는 `<img>`(마크업과 스크립트 문자열) | MB 접근성 |
 | `form-label`(오류) | 레이블이 없는 `input`·`select`·`textarea`. 통과 조건은 `aria-label`·`aria-labelledby`·`title`, `label for`, `label` 안에 들어 있음. `hidden`·`submit`·`button`·`reset`·`image` 형식은 제외 | MB 접근성(웹 접근성 3.3.2) |
 | `icon-name`(오류) | 보이는 글자도 접근 가능한 이름도 없는 `button`·`a[href]`(아이콘만 있는 것). 안쪽 글자(`sr-only` 포함), `aria-label` 계열, 안쪽 `img`의 `alt`가 있으면 통과 | MB 접근성(웹 접근성 4.1.2) |
+| `form-consent` | 개인정보를 받는 `<form>`(`input type="email"`·`tel`, 또는 text 계열 입력의 `name`·`id`에 name·phone·tel·email·이름·연락처)에 `required` 입력(체크박스 아닌 것)이나 필수(`required`) 동의 체크박스가 없음. 동의 레이블은 체크박스를 감싼 `label`, `label for`, 바로 뒤 60자 글자 가운데 하나에 「동의」가 있으면 인정한다. 검색 폼처럼 개인정보를 받지 않는 폼은 보지 않는다. 필드 이름이 `nm` 같은 약어이면 개인정보 폼으로 알아보지 못한다 | FP 폼, IND 공통 |
 | `skip-link`(주의) | 본문으로 건너뛰는 링크(`href="#id"`이고 글자·클래스에 skip/바로가기/건너뛰기)가 없거나 대상 id가 문서에 없음 | MB 접근성(웹 접근성 2.4.1) |
 | `meta-description`(주의) | 내용이 있는 `<meta name="description">`이 없음 | FP `<head>` 구성 |
 | `color-scheme`(주의) | `<style>` 어디에도 `color-scheme:` 선언이 없음(다크에서 스크롤바·선택 상자·체크가 밝게 남음) | C7, MB 다크모드 |

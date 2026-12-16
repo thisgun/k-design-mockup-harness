@@ -28,9 +28,14 @@ _CONTROL = re.compile(r"<(input|select|textarea)\b([^>]*)>", re.IGNORECASE)
 _LABEL = re.compile(r"<label\b([^>]*)>(.*?)</label>", re.IGNORECASE | re.DOTALL)
 _NAMED = re.compile(r"<(button|a)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
 _TAG = re.compile(r"<[^>]+>")
+_FORM = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.IGNORECASE | re.DOTALL)
+_PERSONAL_FIELD = re.compile(r"name|phone|tel|email|이름|연락처", re.IGNORECASE)
+_CONSENT_WORD = "동의"
+_CONSENT_REACH = 60
 _SKIP_WORDS = re.compile(r"skip|바로가기|건너뛰기|본문으로", re.IGNORECASE)
 _NAME_ATTRS = ("aria-label", "aria-labelledby", "title")
 _NON_LABELED_INPUT_TYPES = frozenset({"hidden", "submit", "button", "reset", "image"})
+_NON_TEXT_INPUT_TYPES = _NON_LABELED_INPUT_TYPES | {"checkbox", "radio", "search", "file", "range", "color"}
 
 
 def mask_blocks(text: str) -> str:
@@ -129,3 +134,47 @@ def has_meta_description(tags: Iterable[TagLike]) -> bool:
         and tag.attrs.get("content", "").strip()
         for tag in tags
     )
+
+
+def _is_personal_field(kind: str, attrs: Mapping[str, str]) -> bool:
+    field_type = attrs.get("type", "text").lower() if kind == "input" else "text"
+    if field_type in ("email", "tel"):
+        return True
+    return field_type not in _NON_TEXT_INPUT_TYPES and bool(_PERSONAL_FIELD.search(attrs.get("name", "") + " " + attrs.get("id", "")))
+
+
+def _is_checkbox(kind: str, attrs: Mapping[str, str]) -> bool:
+    return kind == "input" and attrs.get("type", "").lower() == "checkbox"
+
+
+def _has_consent_label(inner: str, control: re.Match, attrs: Mapping[str, str]) -> bool:
+    """체크박스를 감싼 label, label for, 바로 뒤 글자 가운데 하나에 「동의」가 있는가."""
+    for label in _LABEL.finditer(inner):
+        encloses = label.start(2) <= control.start() < label.end(2)
+        targets = attrs.get("id", "") != "" and parse_attrs(label.group(1)).get("for", "") == attrs["id"]
+        if (encloses or targets) and _CONSENT_WORD in _TAG.sub("", label.group(2)):
+            return True
+    return _CONSENT_WORD in _TAG.sub("", inner[control.end():control.end() + 200])[:_CONSENT_REACH]
+
+
+def consent_form_problems(text: str) -> list[str]:
+    """개인정보를 받는 폼(email·tel 입력, 또는 name·id가 이름·연락처 계열)에 required 입력과 필수 동의 체크박스가 있는지 본다.
+
+    검색 폼처럼 개인정보를 받지 않는 폼은 보지 않는다. 동의 레이블은 체크박스를 감싼 label, label for,
+    체크박스 바로 뒤 글자 가운데 하나에 「동의」가 있으면 인정한다.
+    """
+    masked = mask_blocks(text)
+    problems: list[str] = []
+    for form in _FORM.finditer(masked):
+        inner = form.group(2)
+        controls = [(match, match.group(1).lower(), parse_attrs(match.group(2))) for match in _CONTROL.finditer(inner)]
+        if not any(_is_personal_field(kind, attrs) for _, kind, attrs in controls):
+            continue
+        missing = []
+        if not any("required" in attrs for _, kind, attrs in controls if not _is_checkbox(kind, attrs)):
+            missing.append("required 입력이 없습니다")
+        if not any("required" in attrs and _has_consent_label(inner, match, attrs) for match, kind, attrs in controls if _is_checkbox(kind, attrs)):
+            missing.append("필수 동의 체크박스(required, 근처 레이블에 「동의」)가 없습니다")
+        if missing:
+            problems.append(f"{_line_of(masked, form.start())}행 <form>: " + ", ".join(missing))
+    return problems

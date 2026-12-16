@@ -85,6 +85,7 @@ CHECKS = {
     "small-text": CheckInfo("12px 미만 글자", WARN, f"{MOCKUP} 접근성·성능(작은 글자 대비), {FROM_PROMPT} §5 ⑧"),
     "form-label": CheckInfo("폼 입력의 레이블", ERROR, f"{MOCKUP} 접근성·성능(웹 접근성 3.3.2)"),
     "icon-name": CheckInfo("아이콘 버튼·링크의 접근 가능한 이름", ERROR, f"{MOCKUP} 접근성·성능(웹 접근성 4.1.2)"),
+    "form-consent": CheckInfo("개인정보 폼의 required 입력과 필수 동의 체크박스", WARN, f"{FROM_PROMPT} 폼, references/industries.md"),
     "skip-link": CheckInfo("스킵 링크(본문 바로가기)", WARN, f"{MOCKUP} 접근성·성능(웹 접근성 2.4.1)"),
     "meta-description": CheckInfo('meta name="description"', WARN, f"{FROM_PROMPT} <head> 구성"),
     "autoplay-pause": CheckInfo("자동 재생 슬라이더의 일시정지/재생 버튼", WARN, f"C10, {MOCKUP} 슬라이더(stop/start)"),
@@ -558,6 +559,11 @@ def check_icon_name(doc: Document) -> list:
     return finding("icon-name", f"이름이 없는 아이콘 버튼·링크가 {len(problems)}개 있습니다(aria-label이나 sr-only 글자를 둡니다).", problems) if problems else []
 
 
+def check_form_consent(doc: Document) -> list:
+    problems = a11y.consent_form_problems(doc.text)
+    return finding("form-consent", f"개인정보를 받는 폼 {len(problems)}개에 필수 입력이나 동의 체크박스가 빠졌습니다.", problems) if problems else []
+
+
 def check_skip_link(doc: Document) -> list:
     problems = a11y.skip_link_problems(doc.text, doc.tags)
     return finding("skip-link", problems[0], problems[1:]) if problems else []
@@ -633,7 +639,7 @@ STATIC_CHECKS = (
     check_reduced_motion, check_css_colors, check_inline_colors, check_local_addresses, check_h1, check_landmarks,
     check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_theme_meta, check_inner_html,
     check_console_log, check_img_alt, check_color_scheme, check_small_text,
-    check_form_label, check_icon_name, check_skip_link, check_meta_description,
+    check_form_label, check_form_consent, check_icon_name, check_skip_link, check_meta_description,
     check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_reveal_rules, check_typography,
 )
 

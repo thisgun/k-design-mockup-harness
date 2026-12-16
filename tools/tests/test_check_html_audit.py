@@ -216,3 +216,66 @@ def test_positive_letter_spacing_on_hangul_elements_is_warned():
 ])
 def test_other_letter_spacing_is_not_a_hangul_warning(rule, markup):
     assert not tracked(rule, markup)
+
+
+# ── 12. 개인정보 폼의 필수 입력과 동의 체크박스(form-consent) ──
+
+EMAIL = '<label for="em">이메일</label><input id="em" type="email" name="email"{required}>'
+CONSENT = '<label><input type="checkbox"{required}> 개인정보 수집·이용에 동의합니다</label>'
+
+
+def form(*parts: str) -> str:
+    return with_body("<form>" + "".join(parts) + '<button type="submit">신청</button></form>')
+
+
+def consent_warning(text: str) -> str:
+    found = static(text)
+    return " ".join(details(found, "form-consent")) if "form-consent" in keys(found, ch.WARN) else ""
+
+
+def test_form_consent_is_a_registered_warning_and_good_fixture_passes():
+    assert ch.CHECKS["form-consent"].level == ch.WARN and ch.CHECKS["form-consent"].basis
+    assert not consent_warning(load("good.html"))
+
+
+def test_personal_form_with_required_input_and_required_consent_passes():
+    assert not consent_warning(form(EMAIL.format(required=" required"), CONSENT.format(required=" required")))
+
+
+def test_personal_form_without_required_input_is_warned():
+    assert "required 입력" in consent_warning(form(EMAIL.format(required=""), CONSENT.format(required=" required")))
+
+
+@pytest.mark.parametrize("consent", [
+    "",
+    '<label><input type="checkbox"> 개인정보 수집·이용에 동의합니다</label>',
+    '<label><input type="checkbox" required> 뉴스레터를 받겠습니다</label>',
+])
+def test_personal_form_without_a_required_consent_checkbox_is_warned(consent):
+    assert "동의" in consent_warning(form(EMAIL.format(required=" required"), consent))
+
+
+def test_consent_label_can_be_a_label_for_or_the_text_next_to_the_checkbox():
+    email = EMAIL.format(required=" required")
+    by_for = '<input id="ag" type="checkbox" required><label for="ag">개인정보 처리에 동의</label>'
+    beside = '<input type="checkbox" name="agree" required> <span>수집·이용 동의(필수)</span>'
+    assert not consent_warning(form(email, by_for))
+    assert not consent_warning(form(email, beside))
+
+
+@pytest.mark.parametrize("field", [
+    '<label for="p">연락처</label><input id="p" type="text" name="phone" required>',
+    '<label for="p">전화</label><input id="p" type="tel" required>',
+    '<label for="p">이름</label><input id="p" type="text" name="이름" required>',
+    '<label for="p">성함</label><input id="p" type="text" name="customer-name" required>',
+])
+def test_phone_and_name_fields_make_a_form_personal(field):
+    assert consent_warning(form(field))
+
+
+@pytest.mark.parametrize("markup", [
+    '<form role="search"><label for="q">검색</label><input id="q" type="search" name="q"><button>찾기</button></form>',
+    '<form><label for="k">사이즈</label><select id="k" name="size"><option>S</option></select></form>',
+])
+def test_forms_that_do_not_collect_personal_data_are_not_warned(markup):
+    assert not consent_warning(with_body(markup))
