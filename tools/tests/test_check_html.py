@@ -436,17 +436,17 @@ def test_split_selectors_ignores_commas_in_parentheses():
 def test_main_text_output_and_exit_code(capsys):
     assert ch.main([str(FIXTURES / "good.html")]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[-1] == "오류 0개, 주의 0개, 미검증 11개"
+    assert lines[-1] == "오류 0개, 주의 0개, 미검증 14개"
 
 
 def test_main_json_output(capsys):
     assert ch.main([str(FIXTURES / "bad-external.html"), "--json"]) == 1
     first, last = capsys.readouterr().out.strip().splitlines()
     payload = json.loads(first)
-    assert payload["errors"] == 3 and payload["unverified"] == 11
+    assert payload["errors"] == 3 and payload["unverified"] == 14
     assert len(next(item for item in payload["findings"] if item["key"] == "external")["details"]) == 11
     # 스킵 링크·meta description·color-scheme이 없어 주의가 3개, word-break: keep-all이 없어(새 타이포 검사) 1개 늘었다
-    assert last == "오류 3개, 주의 7개, 미검증 11개"
+    assert last == "오류 3개, 주의 7개, 미검증 14개"
 
 
 def test_main_truncates_long_detail_lists(capsys):
@@ -501,7 +501,7 @@ def test_command_line_end_to_end():
     assert result.returncode == 1
     # 슬라이더가 없는 페이지는 Swiper 주의(swiper-dcl)를 받지 않는다. 주의 7개는 테마 초기화, 다크 토글, 스킵 링크,
     # meta description, color-scheme, 사이드메뉴, 그리고 새 타이포 검사의 keep-all(이 픽스처 CSS에 word-break: keep-all이 없다).
-    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 7개, 미검증 11개"
+    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 7개, 미검증 14개"
 
 
 def test_title_and_basis_fallback():
@@ -551,6 +551,24 @@ def test_squeezed_text_is_reported_with_the_widths_where_it_happens():
     assert cb.judge_squeezed({375: {"squeezed": []}}) is None
 
 
+def test_words_split_across_lines_and_faint_text_are_reported_with_widths():
+    # 가운뎃점·빗금은 keep-all 이어도 줄바꿈 자리라 「사료 / ·간식」처럼 꺾인다
+    survey = {375: {"brokenWords": ["사료·간식은 (category)"], "faint": ["진료 안내 3.21"]},
+              1440: {"brokenWords": [], "faint": ["진료 안내 3.21"]}}
+
+    message, details = cb.judge_word_break(survey)
+    assert "1곳" in message and details == ["사료·간식은 (category) (375px)"]
+    message, details = cb.judge_contrast(survey, ["다크 글 2.80"])
+    assert details == ["진료 안내 3.21 (375·1440px)", "다크: 다크 글 2.80"]
+    assert cb.judge_word_break({375: {}}) is None
+    assert cb.judge_contrast({375: {"faint": []}}, []) is None
+
+
+def test_footer_popups_opening_off_the_screen_are_reported_per_width():
+    assert cb.judge_popups({1440: ["패밀리 사이트 · 아래로 174px"], 375: []})[1] == ["패밀리 사이트 · 아래로 174px (1440px)"]
+    assert cb.judge_popups({1440: [], 375: []}) is None
+
+
 def test_browser_helpers():
     assert cb.backdrop_point({"left": 0, "right": 300, "width": 375, "height": 800}) == (337.5, 400)
     assert cb.backdrop_point({"left": 100, "right": 375, "width": 375, "height": 800}) == (50, 400)
@@ -588,6 +606,12 @@ def test_real_browser_catches_broken_copy(tmp_path):
                                    '<button type="button">막대에 덮인 버튼</button></div>'
                                    '<footer class="footer"'),
         ("sha384-TmUUNA9gRm9", "sha384-XXXXNA9gRm9"),
+        # 흐린 글(대비)과, 꼬리에서 아래로 열려 화면 밖으로 나가는 목록(꼬리 펼침)
+        ('data-section="footer">', 'data-section="footer"><p style="color: #d4d4d4">흐린 안내 문장입니다</p>'
+                                   '<div style="position: relative"><button type="button" aria-expanded="false" '
+                                   'onclick="this.nextElementSibling.hidden = !this.nextElementSibling.hidden">패밀리 사이트</button>'
+                                   '<ul hidden style="position: absolute; top: 100%; left: 0; width: 200px; height: 300px; margin: 0; '
+                                   'background: #fff"><li>관련 사이트</li></ul></div>'),
     ]
     text = load("good.html")
     for old, new in swaps:

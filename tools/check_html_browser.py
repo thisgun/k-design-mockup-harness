@@ -41,6 +41,9 @@ BROWSER_CHECKS = {
     "b-drawer": BrowserCheck("375 햄버거 → 왼쪽 dialog, 딤·Esc로 닫힘(브라우저)", "C6"),
     "b-reduced": BrowserCheck("움직임 줄이기에서 일시정지 버튼 숨김(브라우저)", "C12"),
     "b-dark": BrowserCheck("다크 토글 → data-theme=\"dark\"(브라우저)", "C7"),
+    "b-word-break": BrowserCheck("낱말 하나가 두 줄로 끊김 375·960·1024·1100·1440(브라우저)", "C6, korean-typography 1절"),
+    "b-contrast": BrowserCheck("글자와 바탕의 대비 4.5(큰 글자 3) 미만, 라이트 다섯 폭과 다크 1440(브라우저)", "C7"),
+    "b-popup-offscreen": BrowserCheck("꼬리의 펼침 목록이 화면 밖으로 열림 375·1440(브라우저)", "C6, html-mockup-build 꼬리"),
 }
 
 VISIBLE_JS = """const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
@@ -102,9 +105,111 @@ OVERLAP_JS = """(() => {
     return [...new Set(found)];
   })()""" % {"min": OVERLAP_MIN_PX, "max": OVERLAP_MAX_CONTROLS}
 
+# 낱말 끊김: keep-all 이 걸린 글에서 낱말(공백으로 나눈 2~20자, 주소·경로 모양은 뺀다)의 글자 상자가 두 줄에 걸친 곳.
+# 칸이 낱말보다 좁거나(「38,00 / 0원」), 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」 — keep-all 이어도 꺾인다)이다.
+WORD_BREAK_LIMIT = 12
+WORD_BREAK_JS = """(() => {
+    const found = []; const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const range = document.createRange();
+    for (let node = walker.nextNode(); node && found.length < %d; node = walker.nextNode()) {
+      const host = node.parentElement; if (!host) continue;
+      const r = host.getBoundingClientRect(); const s = getComputedStyle(host);
+      if (r.width <= 0 || r.height <= 0 || s.visibility === 'hidden' || s.display === 'none' || s.wordBreak !== 'keep-all'
+        || host.closest('.swiper, [aria-hidden="true"], .sr-only, script, style, textarea, template')) continue;
+      for (const match of (node.nodeValue || '').matchAll(/\\S+/g)) {
+        const word = match[0]; if (word.length < 2 || word.length > 20 || /[@:_-]|\\/\\//.test(word)) continue;
+        range.setStart(node, match.index); range.setEnd(node, match.index + word.length);
+        const tops = new Set([...range.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top)));
+        if (tops.size > 1) { const box = host.closest('[data-section], [id]');
+          found.push(word + ' (' + ((box && (box.dataset.section || box.id)) || host.tagName.toLowerCase()) + ')'); break; }
+      }
+    }
+    return [...new Set(found)].slice(0, 6);
+  })()""" % WORD_BREAK_LIMIT
+
+# 글자 대비: 화면에 그려진 글자색과, 그 글을 덮은 가장 가까운 칠한 바탕의 색을 비교한다(색 표기가 oklch 등이어도 캔버스에
+# 칠해 RGB 로 읽는다). 바탕에 그림이 있으면(그라데이션 포함) 색을 알 수 없어 뺀다. 히어로 위에 투명하게 겹치는 머리,
+# 슬라이더, 대화상자, 반투명 글자도 뺀다. 강조색 글자가 흰 바탕에서는 맞아도 회색 면 위에서 모자란 경우를 잡는다.
+CONTRAST_JS = """(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
+    const paint = canvas.getContext('2d', { willReadFrequently: true });
+    const rgb = (value) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = '#000'; paint.fillStyle = value; paint.fillRect(0, 0, 1, 1);
+      return [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+    const alpha = (value) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = 'rgba(0,0,0,0)'; paint.fillStyle = value; paint.fillRect(0, 0, 1, 1);
+      return paint.getImageData(0, 0, 1, 1).data[3] / 255; };
+    const channel = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+    const luminance = (c) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
+    const backdrop = (el) => { for (let n = el; n; n = n.parentElement) { const s = getComputedStyle(n);
+        if (s.backgroundImage !== 'none') return null; if (alpha(s.backgroundColor) > 0.95) return rgb(s.backgroundColor); }
+      return rgb(getComputedStyle(document.documentElement).backgroundColor); };
+    // 확인 — 조상만 따라가면 히어로처럼 바탕 그림을 형제 층(겹쳐 쌓은 칸, absolute 층)에 둔 짜임에서 바탕을 잘못 잡는다.
+    // 기준에 못 미친 글만 화면 안으로 옮겨, 그 자리에 실제로 겹쳐 그려진 요소를 위에서부터 보고 글 바로 아래의 첫 칠한 바탕으로
+    // 다시 잰다. 그 사이에 그림·영상이나 칠한 가상 요소가 있으면 바탕을 알 수 없어 null(뺀다). 화면 안으로 못 옮기는 글도 null
+    const media = (el) => ['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME', 'svg'].includes(el.tagName);
+    const pseudoPainted = (el) => ['::before', '::after'].some((p) => { const s = getComputedStyle(el, p);
+      return s.content !== 'none' && (s.backgroundImage !== 'none' || alpha(s.backgroundColor) > 0.05); });
+    const stacked = (t) => { t.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = t.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+      if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return null;
+      const stack = document.elementsFromPoint(x, y); const at = stack.indexOf(t); if (at < 0) return null;
+      for (const el of stack.slice(at)) { if (el.contains(t) && el !== document.documentElement && pseudoPainted(el)) return null;
+        const s = getComputedStyle(el); if (s.backgroundImage !== 'none' || media(el)) return null;
+        if (alpha(s.backgroundColor) > 0.95) return rgb(s.backgroundColor); }
+      return rgb(getComputedStyle(document.documentElement).backgroundColor); };
+    const loose = document.createElement('style'); loose.textContent = '* { pointer-events: auto !important; }';
+    document.head.appendChild(loose);
+    const ratioOf = (fg, bg) => { const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05); };
+    const found = [];
+    for (const t of document.querySelectorAll('p, h1, h2, h3, h4, h5, li, dd, dt, td, th, label, span, a, small, strong, em, button')) {
+      const text = (t.textContent || '').trim();
+      if (t.children.length || text.length < 2 || t.closest('header, .swiper, dialog, [aria-hidden="true"], .sr-only, [disabled]')) continue;
+      const r = t.getBoundingClientRect(); const s = getComputedStyle(t);
+      if (r.width <= 0 || r.height <= 0 || s.visibility === 'hidden' || s.display === 'none' || parseFloat(s.opacity) < 1 || alpha(s.color) < 1) continue;
+      const bg = backdrop(t); if (!bg) continue;
+      const size = parseFloat(s.fontSize); const need = size >= 24 || (size >= 18.66 && parseInt(s.fontWeight, 10) >= 700) ? 3 : 4.5;
+      if (ratioOf(rgb(s.color), bg) >= need) continue;
+      const seen = stacked(t); if (!seen) continue;
+      const ratio = ratioOf(rgb(s.color), seen);
+      if (ratio < need) found.push(text.replace(/\\s+/g, ' ').slice(0, 16) + ' ' + ratio.toFixed(2));
+    }
+    loose.remove(); window.scrollTo({ top: 0, behavior: 'instant' });
+    return [...new Set(found)].slice(0, 8);
+  })()"""
+
+# 꼬리의 펼침 목록: 꼬리는 페이지 맨 아래라 아래로 여는 목록(패밀리 사이트, 언어·통화 선택)은 화면 밖으로 나간다.
+# 맨 아래까지 내린 채 꼬리의 펼침 단추를 하나씩 눌러, 새로 뜬 떠 있는 요소(absolute·fixed)가 화면 위아래 밖으로 나가는지 잰다.
+# 흐름 안에서 펼쳐지는 접이식 칸(휴대폰 꼬리 아코디언)은 떠 있지 않아 보지 않는다. 잰 뒤 다시 눌러 닫는다.
+FOOTER_POPUP_JS = """async (settleMs) => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+    return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity) > 0.05; };
+  const floating = (el) => ['absolute', 'fixed'].includes(getComputedStyle(el).position) && shown(el);
+  const footer = document.querySelector('footer'); if (!footer) return [];
+  const buttons = [...footer.querySelectorAll('[aria-haspopup], [aria-expanded]')].filter(shown).slice(0, 6);
+  const out = [];
+  for (const button of buttons) {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    await wait(200);
+    const before = new Set([...footer.querySelectorAll('*')].filter(floating));
+    button.click();
+    await wait(settleMs);
+    const label = (button.getAttribute('aria-label') || button.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 14);
+    for (const el of [...footer.querySelectorAll('*')].filter((n) => floating(n) && !before.has(n) && !n.contains(button))) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom > window.innerHeight + 1) { out.push(label + ' · 아래로 ' + Math.round(r.bottom - window.innerHeight) + 'px'); break; }
+      if (r.top < -1) { out.push(label + ' · 위로 ' + Math.round(-r.top) + 'px'); break; }
+    }
+    button.click();
+    await wait(200);
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  return [...new Set(out)];
+}"""
+
 SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
   squeezed: """ + SQUEEZED_JS + """,
   overlaps: """ + OVERLAP_JS + """,
+  brokenWords: """ + WORD_BREAK_JS + """,
+  faint: """ + CONTRAST_JS + """,
   swipers: document.querySelectorAll('.swiper').length,
   idle: [...document.querySelectorAll('.swiper')].filter((el) => !el.classList.contains('swiper-initialized'))
     .map((el) => el.dataset.slider || el.className.slice(0, 40)) })"""
@@ -230,6 +335,28 @@ def judge_overlap(survey: dict):
     return f"버튼·링크가 옆 요소와 겹친 곳이 {len(found)}곳 있습니다(막대·상자의 높이나 음수 여백을 확인).", found
 
 
+def judge_word_break(survey: dict):
+    found = group_by_width((w, text) for w, r in survey.items() for text in r.get("brokenWords", []))
+    if not found:
+        return None
+    return (f"낱말 하나가 두 줄로 끊긴 곳이 {len(found)}곳 있습니다(칸이 낱말보다 좁거나, 가운뎃점·빗금이 줄바꿈 자리가 됐습니다. "
+            "짧은 이름표는 white-space: nowrap 으로 묶거나 쉼표로 띄어 씁니다).", found)
+
+
+def judge_contrast(survey: dict, dark: list):
+    found = group_by_width((w, text) for w, r in survey.items() for text in r.get("faint", [])) + [f"다크: {text}" for text in dark]
+    if not found:
+        return None
+    return f"글자와 바탕의 대비가 모자란 곳이 {len(found)}곳 있습니다(기준 4.5, 큰 글자 3. 회색 면 위의 강조색 글자를 확인).", found
+
+
+def judge_popups(results: dict):
+    found = group_by_width((w, text) for w, texts in results.items() for text in texts)
+    if not found:
+        return None
+    return f"꼬리의 펼침 목록이 화면 밖으로 열리는 곳이 {len(found)}곳 있습니다(꼬리에서는 위로 연다).", found
+
+
 def judge_swiper(survey: dict):
     first = survey[DESKTOP]
     if not first["swipers"]:
@@ -333,6 +460,23 @@ def check_dark(browser, url: str, errors: list):
     return f"토글 '{label}'를 두 번 눌러도 data-theme=\"dark\"가 되지 않습니다.", []
 
 
+POPUP_SETTLE_MS = 500
+
+
+def check_popups(browser, url: str, errors: list):
+    results = {}
+    for width in (MOBILE, DESKTOP):
+        with opened(browser, url, width, errors) as page:
+            results[width] = page.evaluate(FOOTER_POPUP_JS, POPUP_SETTLE_MS)
+    return judge_popups(results)
+
+
+def dark_contrast(browser, url: str, errors: list) -> list:
+    """다크로 연 1440 에서 잰 대비(시안의 머리 스크립트가 prefers-color-scheme 를 따라 다크를 켠다)."""
+    with opened(browser, url, DESKTOP, errors, color_scheme="dark") as page:
+        return page.evaluate(f"() => {CONTRAST_JS}")
+
+
 def to_result(key: str, outcome) -> tuple:
     if outcome is None:
         return ()
@@ -355,12 +499,14 @@ def run_all(browser, url: str) -> list:
     try:
         survey = survey_widths(browser, url, errors)
         found += (to_result("b-overflow", judge_overflow(survey)) + to_result("b-overlap", judge_overlap(survey))
-                  + to_result("b-squeezed", judge_squeezed(survey)) + to_result("b-swiper", judge_swiper(survey)))
+                  + to_result("b-squeezed", judge_squeezed(survey)) + to_result("b-swiper", judge_swiper(survey))
+                  + to_result("b-word-break", judge_word_break(survey)))
+        found += guarded("b-contrast", lambda: judge_contrast(survey, dark_contrast(browser, url, errors)))
     except Exception as error:  # 페이지를 열지 못하면 폭별 조사에 기대는 항목이 모두 미검증
         found += [(UNVERIFIED, key, f"페이지를 열지 못했습니다: {one_line(error)}", ())
-                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-swiper")]
+                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-swiper", "b-word-break", "b-contrast")]
     for key, check in (("b-header", check_header), ("b-mega", check_mega), ("b-drawer", check_drawer),
-                       ("b-reduced", check_reduced), ("b-dark", check_dark)):
+                       ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups)):
         found += guarded(key, lambda check=check: check(browser, url, errors))
     unique = group_by_width(errors)
     if unique:
