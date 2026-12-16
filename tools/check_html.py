@@ -93,6 +93,7 @@ CHECKS = {
     "data-section": CheckInfo("data-section 속성", WARN, f"{FROM_PROMPT}, {MOCKUP} 만드는 순서와 점검"),
     "dialog-drawer": CheckInfo("<dialog> 사이드메뉴(showModal)", WARN, f"C6, {MOCKUP} 모바일 사이드메뉴"),
     "long-swipes": CheckInfo("longSwipesRatio", WARN, f"{MOCKUP} 슬라이더 드래그 민감도"),
+    "swiper-options": CheckInfo("목록 슬라이더 slideRole, keyboard.enabled 금지", WARN, f"{MOCKUP} 슬라이더 접근성·키보드"),
     "reveal-rules": CheckInfo("스크롤 등장 연출의 금지 규칙(unobserve, will-change, Swiper·히어로·머리의 .reveal)", WARN, f"{MOCKUP} 스크롤 등장 연출, {FROM_PROMPT} §5 ⑦"),
     # 한글 타이포·AI 기본값 패턴(구현: check_html_typo.py). ai-tells.md 번호는 typo 모듈의 상수와 같다.
     "keep-all": CheckInfo("word-break: keep-all(한글 어절 줄바꿈)", WARN, f"{KOREAN_TYPO} 줄바꿈, {TELLS} {typo.KEEP_ALL_ID}"),
@@ -619,6 +620,21 @@ def check_long_swipes(doc: Document) -> list:
     return finding("long-swipes", "Swiper 공통 옵션에 longSwipesRatio가 없습니다(기본값 0.5는 천천히 밀면 되돌아갑니다).")
 
 
+KEYBOARD_ON = r"\bkeyboard\s*:\s*(?:true\b|\{[^}]*\benabled\s*:\s*true\b)"
+
+
+def check_swiper_options(doc: Document) -> list:
+    """목록 슬라이더의 slideRole 옵션과, 모든 슬라이더를 함께 넘기는 keyboard.enabled 금지."""
+    found = []
+    list_wrappers = [tag for tag in doc.tags_named("ul") if "swiper-wrapper" in tag.attrs.get("class", "").split()]
+    if list_wrappers and not re.search(r"\bslideRole\b", doc.all_code()):
+        found.append(f"{list_wrappers[0].line}행 ul.swiper-wrapper가 있는데 스크립트에 a11y: {{ slideRole: 'listitem' }}이 없습니다")
+    found += [f"keyboard 옵션을 켰습니다 {hit}" for hit in code_hits(doc, KEYBOARD_ON)]
+    if not found:
+        return []
+    return finding("swiper-options", "Swiper 옵션 규칙을 어긴 곳이 있습니다(목록 의미가 group에 덮이거나, 화면의 모든 슬라이더가 함께 넘어갑니다).", found)
+
+
 def check_reveal_rules(doc: Document) -> list:
     """한 번만 재생하는 unobserve, 레이어를 상시 잡는 will-change, 드래그를 막는 Swiper의 .reveal, 첫 화면의 .reveal."""
     hits = [f"스크립트 {hit}" for hit in code_hits(doc, r"\bunobserve\s*\(")]
@@ -646,7 +662,7 @@ STATIC_CHECKS = (
     check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_theme_meta, check_inner_html,
     check_console_log, check_img_alt, check_color_scheme, check_small_text,
     check_form_label, check_form_consent, check_tabpanel_empty, check_icon_name, check_skip_link, check_meta_description,
-    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_reveal_rules, check_typography,
+    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_swiper_options, check_reveal_rules, check_typography,
 )
 
 

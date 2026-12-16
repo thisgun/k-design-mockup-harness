@@ -309,3 +309,40 @@ def test_tab_panel_with_content_and_non_panels_are_not_warned(markup):
 
 def test_tab_panel_inside_a_template_or_script_string_is_ignored():
     assert not empty_panels('<template><div role="tabpanel"></div></template>')
+
+
+# ── 14. Swiper 옵션 둘(swiper-options) ──
+
+LIST_SLIDER = '<div class="swiper"><ul class="swiper-wrapper"><li class="swiper-slide">상품</li></ul></div>'
+
+
+def swiper_options(text: str) -> str:
+    found = static(text)
+    return " ".join(details(found, "swiper-options")) if "swiper-options" in keys(found, ch.WARN) else ""
+
+
+def test_swiper_options_is_a_registered_warning_and_good_fixture_passes():
+    assert ch.CHECKS["swiper-options"].level == ch.WARN and ch.CHECKS["swiper-options"].basis
+    assert not swiper_options(load("good.html"))
+
+
+def test_list_slider_without_slide_role_is_warned_and_with_it_passes():
+    assert "slideRole" in swiper_options(with_body(LIST_SLIDER))
+    assert not swiper_options(with_script("const LIST = { a11y: { slideRole: 'listitem' } };").replace("</main>", LIST_SLIDER + "</main>", 1))
+    assert "slideRole" in swiper_options(with_script("// a11y: { slideRole: 'listitem' }").replace("</main>", LIST_SLIDER + "</main>", 1))
+
+
+def test_div_wrapper_does_not_need_slide_role():
+    assert not swiper_options(with_body('<div class="swiper"><div class="swiper-wrapper"><div class="swiper-slide">히어로</div></div></div>'))
+
+
+@pytest.mark.parametrize("option", ["keyboard: true", "keyboard: { enabled: true }", "keyboard : { onlyInViewport: true, enabled: true }"])
+def test_swiper_keyboard_option_enabled_is_warned(option):
+    assert "keyboard" in swiper_options(with_script(f"const OPTIONS = {{ {option}, a11y: true }};"))
+
+
+@pytest.mark.parametrize("code", ["const o = { keyboard: { enabled: false } };", "const o = { keyboard: false };",
+                                  "slider.addEventListener('keydown', (event) => { if (event.key === 'ArrowLeft') swiper.slidePrev(); });",
+                                  "// keyboard: { enabled: true } 는 쓰지 않는다"])
+def test_other_keyboard_code_is_not_warned(code):
+    assert not swiper_options(with_script(code))
