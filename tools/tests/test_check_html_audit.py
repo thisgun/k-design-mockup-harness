@@ -461,3 +461,17 @@ def test_implicit_all_and_added_layout_transitions_are_warned(rule):
 ])
 def test_named_property_transitions_are_not_implicit_all(rule):
     assert not motion_hits(rule)
+
+
+# ── 23. 감싸개 안의 자동 재생 단추(b-reduced 놓침) ──
+
+@needs_browser
+@pytest.mark.parametrize("button_attrs", ['data-autoplay-toggle aria-label="자동 재생 일시정지"', 'aria-label="슬라이드 멈춤"'])
+def test_real_browser_reduced_catches_a_pause_button_inside_a_wrapper(tmp_path, button_attrs):
+    from test_check_html import browser_errors
+    button = '<button class="icon-btn hero__pause" type="button" data-autoplay-toggle aria-pressed="false" aria-label="자동 재생 일시정지">||</button>'
+    text = mutate(button, f'<div class="hero__controls"><button class="icon-btn" type="button" {button_attrs}>||</button></div>')
+    text = text.replace("if (!hasAutoplay) { button.hidden = true; return; }", "").replace(
+        "element.closest('section').querySelector('[data-autoplay-toggle]')", "null")
+
+    assert "b-reduced" in browser_errors(tmp_path, text)

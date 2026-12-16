@@ -259,12 +259,14 @@ DIALOG_BOX_JS = """() => { const d = document.querySelector('dialog[open]'); if 
   const r = d.getBoundingClientRect(); return { left: r.left, right: r.right, width: innerWidth, height: innerHeight }; }"""
 
 PAUSE_BUTTONS_JS = """() => { """ + VISIBLE_JS + """
-  // 자동 재생 슬라이더의 단추만 본다: 슬라이더 안, 슬라이더를 가리키는 aria-controls, 또는 슬라이더를 품은 같은 칸(형제).
+  // 자동 재생 슬라이더의 단추만 본다: data-autoplay-toggle, 슬라이더 안, 슬라이더를 가리키는 aria-controls,
+  // 또는 슬라이더를 품은 같은 칸(부모·조부모의 자식, 단추가 감싸개 안에 있는 경우까지).
   const ofSlider = (b) => { const c = document.getElementById(b.getAttribute('aria-controls'));
-    return !!b.closest('.swiper') || !!(c && (c.matches('.swiper') || c.querySelector('.swiper')))
-      || !!(b.parentElement && b.parentElement.querySelector(':scope > .swiper')); };
+    const near = (e) => !!(e && e.querySelector(':scope > .swiper'));
+    return b.hasAttribute('data-autoplay-toggle') || !!b.closest('.swiper') || !!(c && (c.matches('.swiper') || c.querySelector('.swiper')))
+      || near(b.parentElement) || near(b.parentElement && b.parentElement.parentElement); };
   return [...document.querySelectorAll('button, [role="button"]')]
-    .filter((b) => /일시\\s*정지|정지|재생|\\b(?:pause|play)\\b/i.test([b.getAttribute('aria-label'), b.title, b.textContent].join(' ')))
+    .filter((b) => /일시\\s*정지|정지|멈춤|재생|\\b(?:pause|play)\\b/i.test([b.getAttribute('aria-label'), b.title, b.textContent].join(' ')))
     .filter(ofSlider).filter(vis).map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 30)); }"""
 
 IS_DARK_JS = "() => document.documentElement.getAttribute('data-theme') === 'dark'"
