@@ -2,6 +2,7 @@
 
 - index_classes: 문서에서 class 속성을 가진 요소마다 (태그, 클래스 집합, 글자 내용)을 모은다.
   글자 내용은 자손 글자까지 이어 붙인 것이고, 스크립트·스타일·주석은 넣지 않는다(문자 참조는 풀린다).
+  줄 번호와, 가장 가까운 data-section 값(자신 포함, 없으면 빈 글자)도 함께 담는다.
 - simple_class: `.name`, `tag.name` 꼴의 단순 클래스 선택자를 (태그, 클래스)로 푼다.
 - subject_of: 선택자의 주어(마지막 복합 선택자)의 태그와 클래스들을 뽑는다.
 
@@ -38,6 +39,8 @@ class Element:
     tag: str
     classes: frozenset
     text: str
+    line: int = 0
+    section: str = ""
 
     def matches(self, tag: str | None, classes: frozenset) -> bool:
         return bool(classes) and classes <= self.classes and (tag is None or tag == self.tag)
@@ -62,6 +65,8 @@ class _Open:
     tag: str
     classes: frozenset
     chunks: list
+    line: int = 0
+    section: str = ""
 
 
 def _class_set(attrs: list) -> frozenset:
@@ -81,14 +86,14 @@ class _ClassCollector(HTMLParser):
             return
         if tag in SELF_CLOSING_SIBLINGS and self.stack and self.stack[-1].tag == tag:
             self._close_to(len(self.stack) - 1)
-        item = _Open(tag, _class_set(attrs), [])
+        item = self._open(tag, attrs)
         self.done.append(item)
         if tag not in VOID_TAGS:
             self.stack.append(item)
 
     def handle_startendtag(self, tag: str, attrs: list) -> None:
         if tag not in RAW_TEXT_TAGS:
-            self.done.append(_Open(tag, _class_set(attrs), []))
+            self.done.append(self._open(tag, attrs))
 
     def handle_endtag(self, tag: str) -> None:
         if tag in RAW_TEXT_TAGS:
@@ -98,6 +103,10 @@ class _ClassCollector(HTMLParser):
             if self.stack[depth].tag == tag:
                 self._close_to(depth)
                 return
+
+    def _open(self, tag: str, attrs: list) -> _Open:
+        inherited = self.stack[-1].section if self.stack else ""
+        return _Open(tag, _class_set(attrs), [], self.getpos()[0], dict(attrs).get("data-section") or inherited)
 
     def handle_data(self, data: str) -> None:
         if self._raw_depth:
@@ -114,7 +123,8 @@ def index_classes(text: str) -> ClassIndex:
     collector = _ClassCollector()
     collector.feed(text)
     collector.close()
-    return ClassIndex(tuple(Element(o.tag, o.classes, "".join(o.chunks)) for o in collector.done if o.classes))
+    return ClassIndex(tuple(Element(o.tag, o.classes, "".join(o.chunks), o.line, o.section)
+                            for o in collector.done if o.classes))
 
 
 def simple_class(selector: str) -> tuple | None:

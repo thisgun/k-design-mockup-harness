@@ -64,7 +64,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 상한(보통 1,100~1,400줄)」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
-### 주의 (정적, 18개 항목. 그중 `form-label`·`icon-name`은 오류)
+### 주의 (정적, 19개 항목. 그중 `form-label`·`icon-name`은 오류)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
@@ -85,6 +85,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `data-section` | `data-section` 속성이 하나도 없음 | FP, MB 만드는 순서와 점검 |
 | `dialog-drawer` | `<dialog>` 요소나 `showModal(` 호출이 없음 | C6, MB 모바일 사이드메뉴 |
 | `long-swipes` | `new Swiper`가 있는데 `longSwipesRatio`가 없음 | MB 슬라이더 드래그 민감도 |
+| `reveal-rules` | 스크립트(주석 제외)에 `unobserve(` 호출, CSS 어디든 `will-change` 선언, `swiper`와 `reveal` 클래스를 함께 가진 요소, `data-section="hero"` 또는 `"header"` 안(자신 포함)의 `.reveal`. 걸린 곳을 세부에 나열한다. 한 번만 재생·레이어 상시 점유·드래그 불가·빈 첫 화면을 만든다. 이유: 짠 규칙이 아니라 모양으로 판정되는 금지 목록이다 | MB 스크롤 등장 연출(`unobserve`·`will-change`·Swiper·히어로), FP §5 ⑦ |
 
 ### 주의 (정적, 한글 타이포·AI 기본값 패턴, 7개 항목)
 구현은 `check_html_typo.py`. 근거 약어: **KT** = `references/korean-typography.md`, **AT** = `references/ai-tells.md`(번호는 그 문서의 항목). 모두 `<style>`(주석·문자열 제외)만 보고, `var()`·`calc()`·`clamp()` 같은 동적 값은 판정하지 않는다.

@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_html_a11y as a11y  # noqa: E402
 import check_html_typo as typo  # noqa: E402
+from check_html_classes import index_classes  # noqa: E402
 from check_html_browser import BROWSER_CHECKS, run_browser_checks  # noqa: E402
 from check_html_css import (  # noqa: E402
     find_colors, iter_value_declarations, line_of, mask_css, parse_css, split_selectors, strip_js_comments,
@@ -43,6 +44,7 @@ PAINT_ATTRS = ("fill", "stroke", "stop-color", "flood-color", "lighting-color")
 SAFE_PAINT = {"", "none", "currentcolor", "transparent", "inherit", "context-fill", "context-stroke"}
 JS_TYPES = {"", "text/javascript", "application/javascript", "module"}
 LANDMARKS = ("header", "nav", "main", "footer")
+REVEAL_FREE_SECTIONS = ("hero", "header")
 FROM_PROMPT = "html-from-prompt §4"
 MOCKUP = "html-mockup-build"
 KOREAN_TYPO = "references/korean-typography.md"
@@ -88,6 +90,7 @@ CHECKS = {
     "data-section": CheckInfo("data-section 속성", WARN, f"{FROM_PROMPT}, {MOCKUP} 만드는 순서와 점검"),
     "dialog-drawer": CheckInfo("<dialog> 사이드메뉴(showModal)", WARN, f"C6, {MOCKUP} 모바일 사이드메뉴"),
     "long-swipes": CheckInfo("longSwipesRatio", WARN, f"{MOCKUP} 슬라이더 드래그 민감도"),
+    "reveal-rules": CheckInfo("스크롤 등장 연출의 금지 규칙(unobserve, will-change, Swiper·히어로·머리의 .reveal)", WARN, f"{MOCKUP} 스크롤 등장 연출, {FROM_PROMPT} §5 ⑦"),
     # 한글 타이포·AI 기본값 패턴(구현: check_html_typo.py). ai-tells.md 번호는 typo 모듈의 상수와 같다.
     "keep-all": CheckInfo("word-break: keep-all(한글 어절 줄바꿈)", WARN, f"{KOREAN_TYPO} 줄바꿈, {TELLS} {typo.KEEP_ALL_ID}"),
     "korean-italic": CheckInfo("한글 이탤릭(font-style: italic)", WARN, f"{KOREAN_TYPO} 굵기·기울임, {TELLS} {typo.ITALIC_ID}"),
@@ -574,6 +577,22 @@ def check_long_swipes(doc: Document) -> list:
     return finding("long-swipes", "Swiper 공통 옵션에 longSwipesRatio가 없습니다(기본값 0.5는 천천히 밀면 되돌아갑니다).")
 
 
+def check_reveal_rules(doc: Document) -> list:
+    """한 번만 재생하는 unobserve, 레이어를 상시 잡는 will-change, 드래그를 막는 Swiper의 .reveal, 첫 화면의 .reveal."""
+    hits = [f"스크립트 {hit}" for hit in code_hits(doc, r"\bunobserve\s*\(")]
+    hits += [f"will-change: {d.describe()}" for d in typo.collect_declarations(doc.styles) if d.prop == "will-change"]
+    for element in index_classes(doc.text).elements:
+        if "reveal" not in element.classes:
+            continue
+        if "swiper" in element.classes:
+            hits.append(f"{element.line}행 Swiper 컨테이너에 .reveal")
+        if element.section in REVEAL_FREE_SECTIONS:
+            hits.append(f"{element.line}행 {element.section}의 <{element.tag}>에 .reveal")
+    if not hits:
+        return []
+    return finding("reveal-rules", f"스크롤 등장 연출의 금지 규칙을 어긴 곳이 {len(hits)}곳 있습니다(양방향 재생이 깨지거나, 첫 화면이 비거나, 슬라이더가 안 끌립니다).", hits)
+
+
 def check_typography(doc: Document) -> list:
     """한글 타이포·AI 기본값 패턴 7개 항목(check_html_typo.py)."""
     return [item for key, message, extra in typo.typography_problems(doc.styles, doc.text) for item in finding(key, message, extra)]
@@ -585,7 +604,7 @@ STATIC_CHECKS = (
     check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_inner_html,
     check_console_log, check_img_alt, check_color_scheme, check_small_text,
     check_form_label, check_icon_name, check_skip_link, check_meta_description,
-    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_typography,
+    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_reveal_rules, check_typography,
 )
 
 
