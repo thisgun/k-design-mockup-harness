@@ -68,7 +68,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
-| `swiper-dcl` | 슬라이더 마크업(Swiper 클래스·`data-slider`·`slider`/`carousel` 클래스)이 있는데 `new Swiper`(또는 `new window.Swiper`)가 없거나, `addEventListener('DOMContentLoaded'`가 없음. 슬라이더가 없는 페이지는 통과(규칙이 "슬라이더가 있으면 Swiper"라는 조건부이기 때문) | C11, FP 스크립트 실행 순서 |
+| `swiper-dcl` | 슬라이더 마크업(Swiper 클래스·`data-slider`·`slider`/`carousel` 클래스)이 있는데 `new Swiper`(또는 `new window.Swiper`)가 없거나, `addEventListener('DOMContentLoaded'`가 없음. 슬라이더가 없는 페이지는 통과(규칙이 "슬라이더가 있으면 Swiper"라는 조건부이기 때문). 머리의 Swiper 링크 주소와 폼 요소(`input`·`label`·`select`)의 클래스(`range-slider` 등)는 슬라이더 흔적으로 보지 않는다 | C11, FP 스크립트 실행 순서 |
 | `swiper-guard` | `new Swiper`가 있는데 `typeof Swiper` 계열 가드가 없음 | C11, MB 슬라이더 초기화 시점 |
 | `theme-init` | `<head>`의 인라인 스크립트에 `data-theme`/`dataset.theme`가 없음 | C7, FP 테마 초기화 |
 | `theme-toggle` | 본문 스크립트에 `data-theme`를 바꾸는 코드가 없거나, 토글 버튼(`data-theme-toggle` 같은 `theme` 속성, aria-label·title·class에 다크/라이트/테마/dark/theme)이 없음 | C7, MB 다크모드 |

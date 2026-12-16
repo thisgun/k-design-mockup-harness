@@ -414,10 +414,12 @@ NEW_SWIPER = r"\bnew\s+(?:window\.)?Swiper\s*\("
 SWIPER_GUARD = r"typeof\s*\(?\s*(?:window\.)?Swiper\b|!\s*window\.Swiper\b|\bwindow\.Swiper\s*[!=]==?\s*undefined|[\"']Swiper[\"']\s+in\s+window"
 
 
-# 슬라이더가 있다는 흔적: Swiper 마크업·스크립트, 또는 직접 만든 슬라이더 클래스.
+# 슬라이더가 있다는 흔적: Swiper 마크업, 또는 직접 만든 슬라이더 클래스.
+# 머리의 Swiper 링크는 흔적이 아니다(링크만 걸고 슬라이더를 안 둔 쪽이 규칙에 맞다). 폼 요소의 클래스(range-slider 등)도 뺀다.
+_NOT_FORM_TAG = r"<(?!(?:input|label|select|textarea)\b)[a-z][^>]*?"
 SLIDER_MARKUP = (
-    r"""class\s*=\s*["'][^"']*\bswiper\b|data-slider\s*=|swiper-bundle"""
-    r"""|class\s*=\s*["'][^"']*\b(?:slider|carousel|slideshow)\b"""
+    r"data-slider\s*=|" + _NOT_FORM_TAG
+    + r"""\bclass\s*=\s*["'][^"']*\b(?:swiper|slider|carousel|slideshow)\b"""
 )
 
 

@@ -173,6 +173,19 @@ def test_handmade_slider_without_swiper_is_warned():
     assert "swiper-dcl" in keys(static(text), ch.WARN)
 
 
+def test_swiper_link_in_head_alone_is_not_a_slider():
+    text = without_sliders(load("good.html")).replace(
+        "</head>", '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.css"></head>', 1)
+    assert "swiper-bundle" in text
+    assert "swiper-dcl" not in keys(static(text), ch.WARN)
+
+
+def test_form_control_with_slider_class_is_not_a_slider():
+    snippet = '<input type="range" class="range-slider"><label class="slider-label">값</label>'
+    text = without_sliders(load("good.html")).replace("</main>", snippet + "</main>")
+    assert "swiper-dcl" not in keys(static(text), ch.WARN)
+
+
 def test_swiper_markup_without_new_swiper_is_warned():
     text = mutate("new Swiper(element, options)", "Object.assign({}, options)")
     assert "swiper-dcl" in keys(static(text), ch.WARN)
