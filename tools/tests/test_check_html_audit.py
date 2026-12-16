@@ -394,3 +394,25 @@ def test_global_scrollbar_gutter_is_warned(rule):
                                   ".panel { scrollbar-gutter: stable; }"])
 def test_other_scrollbar_gutter_uses_are_not_warned(rule):
     assert not motion_hits(rule)
+
+
+# ── 19. 개인정보 폼 판정을 앞부분 일치로 좁힘(form-consent 오판정) ──
+
+@pytest.mark.parametrize("markup", [
+    '<form><label for="u">아이디</label><input id="u" type="text" name="username" required>'
+    '<label for="w">비밀번호</label><input id="w" type="password" name="pw" required><button>로그인</button></form>',
+    '<form><label for="k">검색</label><input id="hotel-keyword" type="text" required><button>찾기</button></form>',
+    '<form><label for="f">상품</label><select id="f" name="product_name"><option>토너</option></select></form>',
+])
+def test_login_search_and_filter_forms_are_not_personal(markup):
+    assert not consent_warning(with_body(markup))
+
+
+@pytest.mark.parametrize("markup", [
+    '<form><label for="n">이름</label><input id="n" type="text" name="name" required>'
+    '<label for="t">전화</label><input id="t" type="tel" name="t" required><button>문의</button></form>',
+    '<form><label for="e">이메일</label><input id="e" type="email" required><button>구독</button></form>',
+    '<form><label for="n">이름</label><input id="n" type="text" name="guest_phone" required><button>문의</button></form>',
+])
+def test_inquiry_and_subscribe_forms_without_consent_are_still_warned(markup):
+    assert "동의" in consent_warning(with_body(markup))

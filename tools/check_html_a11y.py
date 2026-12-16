@@ -29,7 +29,8 @@ _LABEL = re.compile(r"<label\b([^>]*)>(.*?)</label>", re.IGNORECASE | re.DOTALL)
 _NAMED = re.compile(r"<(button|a)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
 _TAG = re.compile(r"<[^>]+>")
 _FORM = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.IGNORECASE | re.DOTALL)
-_PERSONAL_FIELD = re.compile(r"name|phone|tel|email|이름|연락처", re.IGNORECASE)
+_PERSONAL_FIELD = re.compile(
+    r"(?:(?:user|customer|cust|contact|guest|applicant)[-_]?)?(?:name|phone|tel|mobile|email|이름|연락처|휴대폰|전화)", re.IGNORECASE)
 _START_TAG = re.compile(r"<(\w+)\b([^>]*)>")
 _CONSENT_WORD = "동의"
 _CONSENT_REACH = 60
@@ -141,7 +142,14 @@ def _is_personal_field(kind: str, attrs: Mapping[str, str]) -> bool:
     field_type = attrs.get("type", "text").lower() if kind == "input" else "text"
     if field_type in ("email", "tel"):
         return True
-    return field_type not in _NON_TEXT_INPUT_TYPES and bool(_PERSONAL_FIELD.search(attrs.get("name", "") + " " + attrs.get("id", "")))
+    return field_type not in _NON_TEXT_INPUT_TYPES and any(
+        _PERSONAL_FIELD.match(attrs.get(key, "")) for key in ("name", "id"))
+
+
+def _is_login_form(controls: list) -> bool:
+    """비밀번호 입력이 있고 그 밖의 글자 입력이 하나뿐이면 로그인 폼이다(아이디가 email·tel이어도 가입 폼이 아니다)."""
+    kinds = [attrs.get("type", "text").lower() for _, kind, attrs in controls if kind == "input"]
+    return "password" in kinds and sum(1 for k in kinds if k != "password" and k not in _NON_TEXT_INPUT_TYPES) <= 1
 
 
 def _is_checkbox(kind: str, attrs: Mapping[str, str]) -> bool:
@@ -159,9 +167,9 @@ def _has_consent_label(inner: str, control: re.Match, attrs: Mapping[str, str]) 
 
 
 def consent_form_problems(text: str) -> list[str]:
-    """개인정보를 받는 폼(email·tel 입력, 또는 name·id가 이름·연락처 계열)에 required 입력과 필수 동의 체크박스가 있는지 본다.
+    """개인정보를 받는 폼(email·tel 입력, 또는 name·id가 name·phone·tel·mobile·email·이름·연락처로 시작, 앞에 user·customer 등 한 낱말 가능)에 required 입력과 필수 동의 체크박스가 있는지 본다.
 
-    검색 폼처럼 개인정보를 받지 않는 폼은 보지 않는다. 동의 레이블은 체크박스를 감싼 label, label for,
+    검색 폼·필터 폼·로그인 폼(비밀번호 입력에 다른 글자 입력 하나)은 보지 않는다. 동의 레이블은 체크박스를 감싼 label, label for,
     체크박스 바로 뒤 글자 가운데 하나에 「동의」가 있으면 인정한다.
     """
     masked = mask_blocks(text)
@@ -169,7 +177,7 @@ def consent_form_problems(text: str) -> list[str]:
     for form in _FORM.finditer(masked):
         inner = form.group(2)
         controls = [(match, match.group(1).lower(), parse_attrs(match.group(2))) for match in _CONTROL.finditer(inner)]
-        if not any(_is_personal_field(kind, attrs) for _, kind, attrs in controls):
+        if not any(_is_personal_field(kind, attrs) for _, kind, attrs in controls) or _is_login_form(controls):
             continue
         missing = []
         if not any("required" in attrs for _, kind, attrs in controls if not _is_checkbox(kind, attrs)):
