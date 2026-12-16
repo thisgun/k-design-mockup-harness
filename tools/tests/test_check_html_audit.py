@@ -279,3 +279,33 @@ def test_phone_and_name_fields_make_a_form_personal(field):
 ])
 def test_forms_that_do_not_collect_personal_data_are_not_warned(markup):
     assert not consent_warning(with_body(markup))
+
+
+# ── 13. 빈 탭 패널(tabpanel-empty) ──
+
+def empty_panels(markup: str) -> str:
+    found = static(with_body(markup))
+    return " ".join(details(found, "tabpanel-empty")) if "tabpanel-empty" in keys(found, ch.WARN) else ""
+
+
+@pytest.mark.parametrize("markup", [
+    '<div role="tabpanel" id="tp1"></div>',
+    '<div role="tabpanel" id="tp1">\n   \n</div>',
+    "<section role='tabpanel' hidden><!-- JS가 채운다 --></section>",
+])
+def test_tab_panel_without_text_or_child_element_is_warned(markup):
+    assert empty_panels(markup)
+
+
+@pytest.mark.parametrize("markup", [
+    '<div role="tabpanel" id="tp1">준비 중입니다</div>',
+    '<div role="tabpanel" id="tp1"><ul><li>토너</li></ul></div>',
+    '<div role="tabpanel" id="tp1"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt=""></div>',
+    '<div role="tablist"><button role="tab" aria-controls="tp1">신상</button></div>',
+])
+def test_tab_panel_with_content_and_non_panels_are_not_warned(markup):
+    assert not empty_panels(markup)
+
+
+def test_tab_panel_inside_a_template_or_script_string_is_ignored():
+    assert not empty_panels('<template><div role="tabpanel"></div></template>')

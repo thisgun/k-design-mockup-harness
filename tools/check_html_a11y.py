@@ -30,6 +30,7 @@ _NAMED = re.compile(r"<(button|a)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTAL
 _TAG = re.compile(r"<[^>]+>")
 _FORM = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.IGNORECASE | re.DOTALL)
 _PERSONAL_FIELD = re.compile(r"name|phone|tel|email|이름|연락처", re.IGNORECASE)
+_START_TAG = re.compile(r"<(\w+)\b([^>]*)>")
 _CONSENT_WORD = "동의"
 _CONSENT_REACH = 60
 _SKIP_WORDS = re.compile(r"skip|바로가기|건너뛰기|본문으로", re.IGNORECASE)
@@ -177,4 +178,17 @@ def consent_form_problems(text: str) -> list[str]:
             missing.append("필수 동의 체크박스(required, 근처 레이블에 「동의」)가 없습니다")
         if missing:
             problems.append(f"{_line_of(masked, form.start())}행 <form>: " + ", ".join(missing))
+    return problems
+
+
+def empty_tab_panel_problems(text: str) -> list[str]:
+    """role="tabpanel"인데 글자도 자식 요소도 없는 것을 찾는다(주석은 가린 뒤 본다). 탭 패널 내용은 HTML에 둔다."""
+    masked = mask_blocks(text)
+    problems = []
+    for start in _START_TAG.finditer(masked):
+        if parse_attrs(start.group(2)).get("role", "").lower() != "tabpanel":
+            continue
+        close = re.search(rf"</{start.group(1)}\s*>", masked[start.end():], re.IGNORECASE)
+        if close and not masked[start.end():start.end() + close.start()].strip():
+            problems.append(f"{_line_of(masked, start.start())}행 <{start.group(1).lower()}>")
     return problems

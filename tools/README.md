@@ -64,7 +64,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 상한(보통 1,100~1,400줄)」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
-### 주의 (정적, 21개 항목. 그중 `form-label`·`icon-name`은 오류)
+### 주의 (정적, 22개 항목. 그중 `form-label`·`icon-name`은 오류)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
@@ -78,6 +78,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `form-label`(오류) | 레이블이 없는 `input`·`select`·`textarea`. 통과 조건은 `aria-label`·`aria-labelledby`·`title`, `label for`, `label` 안에 들어 있음. `hidden`·`submit`·`button`·`reset`·`image` 형식은 제외 | MB 접근성(웹 접근성 3.3.2) |
 | `icon-name`(오류) | 보이는 글자도 접근 가능한 이름도 없는 `button`·`a[href]`(아이콘만 있는 것). 안쪽 글자(`sr-only` 포함), `aria-label` 계열, 안쪽 `img`의 `alt`가 있으면 통과 | MB 접근성(웹 접근성 4.1.2) |
 | `form-consent` | 개인정보를 받는 `<form>`(`input type="email"`·`tel`, 또는 text 계열 입력의 `name`·`id`에 name·phone·tel·email·이름·연락처)에 `required` 입력(체크박스 아닌 것)이나 필수(`required`) 동의 체크박스가 없음. 동의 레이블은 체크박스를 감싼 `label`, `label for`, 바로 뒤 60자 글자 가운데 하나에 「동의」가 있으면 인정한다. 검색 폼처럼 개인정보를 받지 않는 폼은 보지 않는다. 필드 이름이 `nm` 같은 약어이면 개인정보 폼으로 알아보지 못한다 | FP 폼, IND 공통 |
+| `tabpanel-empty` | `role="tabpanel"`인 요소 안에 글자도 자식 요소도 없음(공백·주석만 있는 것 포함). 닫는 태그가 없거나 스크립트·`<template>` 안의 것은 보지 않는다. 첫 화면이 비는 것(`data-section="hero"`에 글자 없음)과 JS를 끈 렌더 검사는 하지 않는다 | FP 첫 화면·탭 패널 내용은 HTML에 둔다 |
 | `skip-link`(주의) | 본문으로 건너뛰는 링크(`href="#id"`이고 글자·클래스에 skip/바로가기/건너뛰기)가 없거나 대상 id가 문서에 없음 | MB 접근성(웹 접근성 2.4.1) |
 | `meta-description`(주의) | 내용이 있는 `<meta name="description">`이 없음 | FP `<head>` 구성 |
 | `color-scheme`(주의) | `<style>` 어디에도 `color-scheme:` 선언이 없음(다크에서 스크롤바·선택 상자·체크가 밝게 남음) | C7, MB 다크모드 |
