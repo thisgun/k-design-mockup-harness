@@ -77,7 +77,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `img-alt` | `alt` 속성 없는 `<img>`(마크업과 스크립트 문자열) | MB 접근성 |
 | `form-label`(오류) | 레이블이 없는 `input`·`select`·`textarea`. 통과 조건은 `aria-label`·`aria-labelledby`·`title`, `label for`, `label` 안에 들어 있음. `hidden`·`submit`·`button`·`reset`·`image` 형식은 제외 | MB 접근성(웹 접근성 3.3.2) |
 | `icon-name`(오류) | 보이는 글자도 접근 가능한 이름도 없는 `button`·`a[href]`(아이콘만 있는 것). 안쪽 글자(`sr-only` 포함), `aria-label` 계열, 안쪽 `img`의 `alt`가 있으면 통과 | MB 접근성(웹 접근성 4.1.2) |
-| `form-consent` | 개인정보를 받는 `<form>`(`input type="email"`·`tel`, 또는 text 계열 입력의 `name`·`id`에 name·phone·tel·email·이름·연락처)에 `required` 입력(체크박스 아닌 것)이나 필수(`required`) 동의 체크박스가 없음. 동의 레이블은 체크박스를 감싼 `label`, `label for`, 바로 뒤 60자 글자 가운데 하나에 「동의」가 있으면 인정한다. 검색 폼처럼 개인정보를 받지 않는 폼은 보지 않는다. 필드 이름이 `nm` 같은 약어이면 개인정보 폼으로 알아보지 못한다 | FP 폼, IND 공통 |
+| `form-consent` | 개인정보를 받는 `<form>`(`input type="email"`·`tel`, 또는 text 계열 입력의 `name`·`id`가 name·phone·tel·mobile·email·이름·연락처·휴대폰·전화로 시작, 앞에 user·customer·cust·contact·guest·applicant와 `-`·`_`가 붙어도 됨)에 `required` 입력(체크박스 아닌 것)이나 필수(`required`) 동의 체크박스가 없음. 동의 레이블은 체크박스를 감싼 `label`, `label for`, 바로 뒤 60자 글자 가운데 하나에 「동의」가 있으면 인정한다. 검색 폼처럼 개인정보를 받지 않는 폼, 비밀번호 입력이 있고 다른 글자 입력(text·email·tel 등, hidden·checkbox 제외)이 하나뿐인 로그인 폼은 보지 않는다. 필드 이름이 `nm` 같은 약어이면 개인정보 폼으로 알아보지 못한다 | FP 폼, IND 공통 |
 | `tabpanel-empty` | `role="tabpanel"`인 요소 안에 글자도 자식 요소도 없음(공백·주석만 있는 것 포함). 닫는 태그가 없거나 스크립트·`<template>` 안의 것은 보지 않는다. 첫 화면이 비는 것(`data-section="hero"`에 글자 없음)과 JS를 끈 렌더 검사는 하지 않는다 | FP 첫 화면·탭 패널 내용은 HTML에 둔다 |
 | `skip-link`(주의) | 본문으로 건너뛰는 링크(`href="#id"`이고 글자·클래스에 skip/바로가기/건너뛰기)가 없거나 대상 id가 문서에 없음 | MB 접근성(웹 접근성 2.4.1) |
 | `meta-description`(주의) | 내용이 있는 `<meta name="description">`이 없음 | FP `<head>` 구성 |
@@ -89,8 +89,8 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `dialog-drawer` | `<dialog>` 요소나 `showModal(` 호출이 없음 | C6, MB 모바일 사이드메뉴 |
 | `long-swipes` | `new Swiper`가 있는데 `longSwipesRatio`가 없음 | MB 슬라이더 드래그 민감도 |
 | `swiper-options` | `ul.swiper-wrapper`가 있는데 스크립트(주석 제외)에 `slideRole`이 없음. 또는 스크립트에 `keyboard: true`, `keyboard: { …enabled: true }`(키보드 기본 기능은 화면의 모든 슬라이더를 함께 넘긴다). 걸린 곳을 세부에 나열한다. `slideRole` 값이 `listitem`인지는 보지 않는다 | MB 슬라이더(목록 슬라이더 `slideRole`, 키보드) |
-| `reveal-rules` | 스크립트(주석 제외)에 `unobserve(` 호출, CSS 어디든 `will-change` 선언, `swiper`와 `reveal` 클래스를 함께 가진 요소, `data-section="hero"` 또는 `"header"` 안(자신 포함)의 `.reveal`. 걸린 곳을 세부에 나열한다. 양방향 재생이 깨지거나 첫 화면이 비거나 슬라이더가 안 끌리는 구현을 모양으로 잡는다 | MB 스크롤 등장 연출(`unobserve`·`will-change`·Swiper·히어로), FP §5 ⑦ |
-| `motion-props` | `transition`·`transition-property` 값에 `all`이나 레이아웃 속성(`width`·`height`와 `min-`·`max-` 짝, `top`·`left`·`right`·`bottom`, `margin*`·`padding*`)이 있음. 또는 `html`·`:root`·`body` 선택자의 `scrollbar-gutter`에 `stable`. `var()`에 든 값은 판정하지 않고, `html.is-lock` 같은 잠금용 선택자는 전역이 아니라 보지 않는다 | MB 헤더·스크롤 등장 연출·모바일 사이드메뉴 |
+| `reveal-rules` | 스크립트(주석 제외)의 `unobserve(` 호출 가운데 앞 400자 안에 `is-visible`이나 `reveal`이 있는 것(숫자 올리기·지연 로딩 관찰자의 `unobserve`는 보지 않는다), CSS 어디든 `will-change` 선언, `swiper`와 `reveal` 클래스를 함께 가진 요소, `data-section="hero"` 또는 `"header"` 안(자신 포함)의 `.reveal`. 걸린 곳을 세부에 나열한다. 양방향 재생이 깨지거나 첫 화면이 비거나 슬라이더가 안 끌리는 구현을 모양으로 잡는다 | MB 스크롤 등장 연출(`unobserve`·`will-change`·Swiper·히어로), FP §5 ⑦ |
+| `motion-props` | `transition`·`transition-property` 값에 `all`이나 레이아웃 속성(`width`·`height`와 `min-`·`max-` 짝, `top`·`left`·`right`·`bottom`, `margin*`·`padding*`, `font-size`, `gap`, `inset*`, `grid-template-rows`·`grid-template-columns`)이 있음. `transition`의 항목이 속성 이름 없이 시간부터 시작하면(`.3s ease`, `200ms`) 암묵적 `all`이라 같이 건다. 또는 `html`·`:root`·`body` 선택자의 `scrollbar-gutter`에 `stable`. `var()`에 든 값은 판정하지 않고, `html.is-lock` 같은 잠금용 선택자는 전역이 아니라 보지 않는다 | MB 헤더·스크롤 등장 연출·모바일 사이드메뉴 |
 
 ### 주의 (정적, 한글 타이포·AI 기본값 패턴, 9개 항목)
 구현은 `check_html_typo.py`. 근거 약어: **KT** = `references/korean-typography.md`, **AT** = `references/ai-tells.md`(번호는 그 문서의 항목). 모두 `<style>`(주석·문자열 제외)만 보고, `var()`·`calc()`·`clamp()` 같은 동적 값은 판정하지 않는다.
@@ -98,7 +98,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | key | 판정 | 근거 |
 |---|---|---|
 | `keep-all` | CSS 어디에도(토큰 블록 포함) `word-break: keep-all`이 없음 | KT 1절, AT KR-2 |
-| `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 쉼표로 묶인 모든 선택자가 라틴 전용인 규칙은 제외. 라틴 전용 = 한국어가 아닌 `:lang(…)`으로 좁혀졌거나, 단순 클래스(`.name`, `tag.name`)이고 문서에 그 요소가 있으며 그 요소들의 글자(자손 포함, 스크립트·주석 제외)에 한글(가-힣)이 하나도 없음(로고 글자 "T" 같은 경우). 요소가 없거나 선택자가 복잡하면(자손·의사 클래스·여러 클래스) 기존대로 걸린다. 또 정적 마크업에 한글이 든 `em`·`i`·`cite`·`address`가 있는데 그 태그(또는 `*`)에 `font-style: normal`을 거는 규칙이 없으면 세부에 걸린다(브라우저 기본 이탤릭). `.prose em`처럼 조상이 붙은 선택자도 인정하고, 라틴 글자만 든 `<i class="icon">`는 보지 않는다 | KT 4절, AT KR-3 |
+| `korean-italic` | 토큰 블록 밖에 `font-style: italic`·`oblique`가 있음(세부에 행·선택자). 쉼표로 묶인 모든 선택자가 라틴 전용인 규칙은 제외. 라틴 전용 = 한국어가 아닌 `:lang(…)`으로 좁혀졌거나, 단순 클래스(`.name`, `tag.name`)이고 문서에 그 요소가 있으며 그 요소들의 글자(자손 포함, 스크립트·주석 제외)에 한글(가-힣)이 하나도 없음(로고 글자 "T" 같은 경우). 요소가 없거나 선택자가 복잡하면(자손·의사 클래스·여러 클래스) 기존대로 걸린다. 또 정적 마크업에 한글이 든 `em`·`i`·`cite`·`address`가 있는데 그 태그(또는 `*`)에 `font-style: normal`을 거는 규칙이 없으면 세부에 걸린다(브라우저 기본 이탤릭). `.prose em`처럼 조상이 붙은 선택자도 인정한다. 태그 규칙이 없어도 한글이 든 그 태그 요소가 모두 `font-style: normal`을 건 단순 클래스(`.hl`, `em.hl`)를 하나 이상 가지면 걸지 않는다(클래스 없는 요소가 하나라도 남으면 건다). 라틴 글자만 든 `<i class="icon">`는 보지 않는다 | KT 4절, AT KR-3 |
 | `input-font-size` | `input`·`select`·`textarea` 선택자(속성 선택자·`.input` 같은 클래스·`::placeholder` 제외)의 `font-size`가 숫자 하나로 16px(1rem) 미만 | KT 3절(iOS 확대) |
 | `body-line-height` | `body`·`html`·`:root`·`p` 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.5 미만 | KT 2절, AT KR-5 |
 | `heading-line-height` | `h1`~`h3` 태그 선택자, 또는 문서에서 `h1`~`h3` 요소에 붙은 단순 클래스 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.15 미만 | MB 한글 타이포(행간)(「1.15 미만 금지」), KT 2절 |
@@ -120,7 +120,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `b-header` | 1440에서 스크롤 0일 때 `is-scrolled`가 없고, 600px 스크롤하면 생기고, 0으로 돌아오면 사라지는지(헤더 자신·조상·자손 중 하나에 붙으면 인정) | C3 |
 | `b-mega` | 1440에서 `header nav [data-mega]`(없으면 `aria-controls` 버튼) 첫 항목에 hover하면 `aria-expanded="true"`, 헤더 `is-mega-open`, 또는 `aria-controls` 패널이 보이는지. 그 전에, 닫힌 판(`aria-controls` 대상과 `header .mega`) 안의 링크·버튼이 Tab 포커스를 받지 않는지(`visibility: hidden`, `display: none`, `inert`, `tabindex="-1"` 가운데 하나면 통과. `opacity: 0`만이면 실패) | C4 |
 | `b-drawer` | 375에서 보이는 `[aria-controls][aria-expanded]`(dialog를 가리키는 것 우선, 여럿이면 이름에 「메뉴」·menu가 있는 것, 없으면 대상 dialog에 `drawer` 클래스가 있는 것, 그래도 없으면 첫 번째)를 누르면 `dialog[open]`, 왼쪽에 붙음, 딤 클릭으로 닫힘, Esc로 닫힘 | C6, MB 모바일 사이드메뉴 |
-| `b-reduced` | `reduced_motion="reduce"`에서 자동 재생 슬라이더의 정지·재생·pause·play 버튼(슬라이더 `.swiper` 안, `aria-controls`로 슬라이더를 가리키는 것, 또는 슬라이더와 같은 칸의 형제)이 보이지 않는지. 클래스 이름은 보지 않고 영문은 낱말 경계로 본다(「제품 영상 재생」 같은 슬라이더 밖 단추는 대상이 아니다) | C12 |
+| `b-reduced` | `reduced_motion="reduce"`에서 자동 재생 슬라이더의 정지·멈춤·재생·pause·play 버튼(`data-autoplay-toggle` 속성이 있는 것, 슬라이더 `.swiper` 안, `aria-controls`로 슬라이더를 가리키는 것, 또는 부모·조부모의 자식으로 `.swiper`가 있는 같은 칸)이 보이지 않는지. 클래스 이름은 보지 않고 영문은 낱말 경계로 본다(「제품 영상 재생」 같은 슬라이더 밖 단추는 대상이 아니다) | C12 |
 | `b-dark` | 1440(라이트 설정)에서 다크 토글을 최대 두 번 눌러 `data-theme="dark"`가 되는지 | C7 |
 | `b-word-break` | 다섯 폭에서 `keep-all`이 걸린 글의 낱말(공백으로 나눈 2~20자. 주소·번호처럼 `@`·`:`·`_`·`-`·`//`가 든 것은 뺀다)이 두 줄에 걸친 곳. 칸이 낱말보다 좁거나, 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」)이다. 슬라이더 안은 보지 않는다 | C6, KT 1절 |
 | `b-contrast` | 라이트 다섯 폭과 다크(`prefers-color-scheme: dark`) 1440에서, 화면에 그려진 글자색과 그 글을 덮은 가장 가까운 칠한 바탕색의 대비가 4.5(큰 글자 3) 미만인 곳. 큰 글자는 24px 이상, 또는 굵기 700 이상이면서 18.66px 이상이다. 색은 캔버스에 칠해 RGB로 읽는다(oklch 등도 맞게 잰다). 기준에 못 미친 글은 화면 안으로 옮겨 그 자리에 실제로 겹쳐 그려진 요소(`elementsFromPoint`)로 바탕을 다시 확인한다. 히어로처럼 바탕 그림을 형제 층에 둔 짜임을 잘못 재지 않으려는 것이다. 바탕에 그림·그라데이션이나 칠한 가상 요소가 있는 글, 화면 안으로 옮길 수 없는 글(평소 숨은 건너뛰기 링크), 머리(히어로 위에 투명하게 겹친다), 슬라이더, 대화상자, 반투명 글자는 뺀다 | C7, MB 접근성 |
@@ -170,5 +170,10 @@ python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest
 - 금지 단어는 목록에 적은 낱말을 그대로 찾을 뿐이다. 목록에 없는 상표나 실제 주소·전화번호는 잡지 못한다.
 - 한글 타이포·패턴 검사는 주로 CSS 선언의 모양을 보고, 마크업은 정적 요소의 클래스와 글자만 본다. 스크립트가 만들거나 `textContent`로 채우는 요소는 보지 않는다.
 - `korean-italic`: 글자 내용으로 빼 주는 것은 단순 클래스 선택자뿐이다. `.logo .mark`처럼 복잡한 선택자는 라틴 글자만 담겨도 걸린다(`:lang(en)`으로 좁히거나 단순 클래스로 쓰면 빠진다). 반대로 정적 요소는 라틴 글자뿐인데 스크립트가 나중에 한글을 넣는 클래스는 놓친다. `font: italic …` 단축 속성과 인라인 `style`은 보지 않는다. 기본 이탤릭 되돌림은 규칙의 유무만 보고(`em`에만 걸고 `cite`는 빠뜨리면 `cite`를 잡는다), 되돌림 규칙이 실제로 그 요소에 이기는지(명시도, 더 늦은 `italic`)는 따지지 않는다.
+- `motion-props`는 `var()`로만 된 값을 보지 않는다(`transition: var(--t)`).
+- `korean-letter-spacing`·`heading-line-height`는 `var()` 값과 복합 선택자(`.card .t`, `.hero h1`)를 보지 않는다.
+- `reveal-rules`의 첫 화면 판정은 `data-section`이 `hero`·`header`일 때만이고, `.swiper`의 조상에 붙은 `.reveal`은 보지 않는다.
+- `tabpanel-empty`는 빈 자식(빈 `ul` 등)만 둔 패널을 보지 않는다.
+- `form-consent`는 `<form>` 태그 밖의 입력과 레이블 글자를 보지 않는다.
 - `tell-eyebrow`: `text-transform: uppercase` + 양수 자간 규칙만 본다. 대문자로 직접 쓴 영문(`NEW`), 대소문자 섞인 영문 라벨(`Best Seller`), 자간이 좁은 라벨, 한글 라벨은 잡지 못한다. 요소 수는 정적 마크업만 세므로 데이터 배열로 렌더한 라벨은 세지 않는다. 주어 선택자의 클래스·태그만 맞추므로 `.dark .eyebrow`처럼 조상 조건이 붙은 규칙은 그 조상 밖의 `.eyebrow`까지 센다.
 - `tell-emoji`는 스크립트가 넣는 글자를 보지 않는다. 나머지 `ai-tells.md` 항목(레이아웃, 색, 카피)은 사람이 본다.
