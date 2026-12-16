@@ -136,23 +136,23 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | C3 투명→스크롤 헤더 | `b-header`(배경·글자색 변화 자체는 보지 않음) |
 | C4 메가메뉴 | `b-mega`(hover로 열리는지와 닫힌 판이 포커스를 받지 않는지. 키보드로 여는 동작은 보지 않음) |
 | C5 드래그 | `css-mode`, `b-swiper`(실제 드래그는 보지 않음) |
-| C6 가로 넘침·사이드메뉴 | `viewport`, `dialog-drawer`, `b-overflow`, `b-drawer` |
-| C7 다크·대비 | `theme-init`, `theme-toggle`, `b-dark`, `b-contrast`(그림·그라데이션 위 글자는 보지 않음) |
+| C6 가로 넘침·사이드메뉴 | `viewport`, `dialog-drawer`, `b-overflow`(320 포함), `b-drawer` |
+| C7 다크·대비 | `theme-init`, `theme-toggle`, `theme-meta`, `b-dark`, `b-contrast`(그림·그라데이션 위 글자는 보지 않음) |
 | C8 실제 상표 | `forbid`(목록에 적은 것만) |
 | C9 콘솔 | `b-console` |
 | C10 일시정지 버튼 | `autoplay-pause` |
-| C11 Swiper 초기화 | `swiper-dcl`, `swiper-guard`, `swiper-sri`, `b-swiper` |
-| C12 움직임 줄이기 | `reduced-motion`, `hidden-rule`, `b-reduced` |
-| C13 양방향 스크롤 등장 | 보지 않음(사람·LLM 판정) |
-| C14 접근성 기본 | `form-label`, `icon-name`, `skip-link`, `meta-description` |
-| C15 글자 하한·다크 기본 부품 | `small-text`, `color-scheme` |
+| C11 Swiper 초기화·옵션 | `swiper-dcl`, `swiper-guard`, `swiper-sri`, `swiper-options`, `b-swiper` |
+| C12 움직임 줄이기·움직임 속성 | `reduced-motion`, `hidden-rule`, `motion-props`, `b-reduced` |
+| C13 양방향 스크롤 등장 | `reveal-rules`(`unobserve`·`will-change`·Swiper와 첫 화면의 `.reveal` 같은 금지 모양만. 실제로 위아래 양방향 재생되는지는 사람·LLM 판정) |
+| C14 접근성 기본 | `form-label`, `form-consent`, `icon-name`, `skip-link`, `meta-description`, `tabpanel-empty` |
+| C15 글자 하한·다크 기본 부품 | `small-text`, `color-scheme`, `heading-line-height`, `korean-letter-spacing`, `korean-italic` |
 | C16 화면 문구 | 보지 않음(사람·LLM 판정) |
 
 ## 시험
 
 ```
 python -m pytest tools/tests -p no:cacheprovider          # 정적 검사 시험(1초 안팎)
-CHECK_HTML_BROWSER=1 python -m pytest tools/tests -p no:cacheprovider   # 실제 브라우저 시험 2개 추가(인터넷, 약 25초)
+CHECK_HTML_BROWSER=1 python -m pytest tools/tests -p no:cacheprovider   # 실제 브라우저 시험 추가(인터넷, 약 2분)
 python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest-cov가 있을 때
 ```
 픽스처는 전부 합성이다. `evals/results/*`는 저장소에 올라가지 않으므로 시험에 쓰지 않는다. 실제 브라우저 시험은 `good.html`이 브라우저 항목을 모두 통과하고, 일부러 망가뜨린 사본이 모든 항목에서 오류가 나는지 본다.
