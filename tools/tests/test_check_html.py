@@ -99,7 +99,7 @@ def test_bad_scripts_fixture_reports_all_script_warnings():
     assert keys(found, ch.WARN) == {
         "swiper-dcl", "swiper-guard", "theme-init", "theme-toggle", "inner-html", "console-log", "img-alt",
         "autoplay-pause", "data-section", "dialog-drawer", "long-swipes", "skip-link", "meta-description", "color-scheme",
-        "keep-all",
+        "keep-all", "theme-meta",
     }
     assert len(details(found, "img-alt")) == 2
 
@@ -459,8 +459,9 @@ def test_main_json_output(capsys):
     payload = json.loads(first)
     assert payload["errors"] == 3 and payload["unverified"] == 14
     assert len(next(item for item in payload["findings"] if item["key"] == "external")["details"]) == 11
-    # 스킵 링크·meta description·color-scheme이 없어 주의가 3개, word-break: keep-all이 없어(새 타이포 검사) 1개 늘었다
-    assert last == "오류 3개, 주의 7개, 미검증 14개"
+    # 스킵 링크·meta description·color-scheme이 없어 주의가 3개, word-break: keep-all이 없어(새 타이포 검사) 1개,
+    # 머리의 테마 구성(theme-meta)이 없어 1개 늘었다
+    assert last == "오류 3개, 주의 8개, 미검증 14개"
 
 
 def test_main_truncates_long_detail_lists(capsys):
@@ -514,8 +515,9 @@ def test_command_line_end_to_end():
     )
     assert result.returncode == 1
     # 슬라이더가 없는 페이지는 Swiper 주의(swiper-dcl)를 받지 않는다. 주의 7개는 테마 초기화, 다크 토글, 스킵 링크,
-    # meta description, color-scheme, 사이드메뉴, 그리고 새 타이포 검사의 keep-all(이 픽스처 CSS에 word-break: keep-all이 없다).
-    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 7개, 미검증 14개"
+    # meta description, color-scheme, 사이드메뉴, 새 타이포 검사의 keep-all(이 픽스처 CSS에 word-break: keep-all이 없다),
+    # 그리고 머리의 테마 구성(theme-meta).
+    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 8개, 미검증 14개"
 
 
 def test_title_and_basis_fallback():

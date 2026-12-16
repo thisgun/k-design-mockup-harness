@@ -24,7 +24,7 @@ import check_html_typo as typo  # noqa: E402
 from check_html_classes import index_classes  # noqa: E402
 from check_html_browser import BROWSER_CHECKS, run_browser_checks  # noqa: E402
 from check_html_css import (  # noqa: E402
-    find_colors, iter_value_declarations, line_of, mask_css, parse_css, split_selectors, strip_js_comments,
+    find_colors, is_token_selector, iter_value_declarations, line_of, mask_css, parse_css, split_selectors, strip_js_comments,
 )
 
 ERROR, WARN, UNVERIFIED = "오류", "주의", "미검증"
@@ -81,6 +81,7 @@ CHECKS = {
     "console-log": CheckInfo("console.log 남음", WARN, "사용자 코드 리뷰 규칙(디버그 문 금지)"),
     "img-alt": CheckInfo("alt 없는 img", WARN, f"{MOCKUP} 접근성·성능"),
     "color-scheme": CheckInfo("color-scheme 선언(브라우저 기본 부품의 다크 대응)", WARN, f"C7, {MOCKUP} 다크모드"),
+    "theme-meta": CheckInfo("머리의 color-scheme·theme-color 메타와 다크 미디어 토큰", WARN, f"{FROM_PROMPT} <head> 구성·테마 초기화, {MOCKUP} 다크모드"),
     "small-text": CheckInfo("12px 미만 글자", WARN, f"{MOCKUP} 접근성·성능(작은 글자 대비), {FROM_PROMPT} §5 ⑧"),
     "form-label": CheckInfo("폼 입력의 레이블", ERROR, f"{MOCKUP} 접근성·성능(웹 접근성 3.3.2)"),
     "icon-name": CheckInfo("아이콘 버튼·링크의 접근 가능한 이름", ERROR, f"{MOCKUP} 접근성·성능(웹 접근성 4.1.2)"),
@@ -502,6 +503,33 @@ def check_color_scheme(doc: Document) -> list:
     return finding("color-scheme", "color-scheme 선언이 없습니다(다크에서 스크롤바·선택 상자·체크 같은 브라우저 기본 부품이 밝게 남습니다).")
 
 
+def has_dark_media_tokens(rules) -> bool:
+    """@media (prefers-color-scheme: dark) 안에 :root 계열 선택자로 사용자 정의 속성(--x)을 다시 정의한 규칙이 있는가."""
+    for rule in rules:
+        squeezed = re.sub(r"\s+", "", rule.prelude.lower())
+        if squeezed.startswith("@media") and "prefers-color-scheme:dark" in squeezed:
+            if any(is_token_selector(child.prelude) and any(d.prop.startswith("--") for d in child.declarations) for child in rule.children):
+                return True
+        if has_dark_media_tokens(rule.children):
+            return True
+    return False
+
+
+def check_theme_meta(doc: Document) -> list:
+    """JS가 꺼져도 다크 사용자에게 어두운 화면과 맞는 주소창 색이 나오게 하는 머리 구성."""
+    metas = [tag.attrs for tag in doc.tags_named("meta")]
+    missing = []
+    if not any(m.get("name", "").lower() == "color-scheme" and {"light", "dark"} <= set(m.get("content", "").lower().split()) for m in metas):
+        missing.append('<meta name="color-scheme" content="light dark">가 없습니다')
+    medias = [re.sub(r"\s+", "", m.get("media", "").lower()) for m in metas if m.get("name", "").lower() == "theme-color"]
+    for scheme in ("light", "dark"):
+        if not any(f"prefers-color-scheme:{scheme}" in media for media in medias):
+            missing.append(f'media="(prefers-color-scheme: {scheme})"가 붙은 <meta name="theme-color">가 없습니다')
+    if not any(has_dark_media_tokens(rules) for _, _, _, rules in style_rules(doc)):
+        missing.append("@media (prefers-color-scheme: dark) 안에 :root 다크 토큰을 다시 정의한 블록이 없습니다(prefers-color-scheme)")
+    return finding("theme-meta", "머리의 테마 구성이 빠졌습니다(JS가 꺼진 다크 사용자에게 라이트 화면이 보이고 주소창 색이 테마와 어긋납니다).", missing) if missing else []
+
+
 def is_small_size(value: str) -> bool:
     """font-size 값이 숫자 하나로 12px(0.75rem) 미만이면 참. 0, var(), clamp() 같은 동적 값은 판정하지 않는다."""
     size = typo.simple_size_px(value)
@@ -601,7 +629,7 @@ def check_typography(doc: Document) -> list:
 STATIC_CHECKS = (
     check_lang, check_viewport, check_external, check_swiper_sri, check_css_mode, check_hidden_rule,
     check_reduced_motion, check_css_colors, check_inline_colors, check_local_addresses, check_h1, check_landmarks,
-    check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_inner_html,
+    check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_theme_meta, check_inner_html,
     check_console_log, check_img_alt, check_color_scheme, check_small_text,
     check_form_label, check_icon_name, check_skip_link, check_meta_description,
     check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_reveal_rules, check_typography,

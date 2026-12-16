@@ -64,7 +64,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 상한(보통 1,100~1,400줄)」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
-### 주의 (정적, 19개 항목. 그중 `form-label`·`icon-name`은 오류)
+### 주의 (정적, 20개 항목. 그중 `form-label`·`icon-name`은 오류)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
@@ -80,6 +80,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `skip-link`(주의) | 본문으로 건너뛰는 링크(`href="#id"`이고 글자·클래스에 skip/바로가기/건너뛰기)가 없거나 대상 id가 문서에 없음 | MB 접근성(웹 접근성 2.4.1) |
 | `meta-description`(주의) | 내용이 있는 `<meta name="description">`이 없음 | FP `<head>` 구성 |
 | `color-scheme`(주의) | `<style>` 어디에도 `color-scheme:` 선언이 없음(다크에서 스크롤바·선택 상자·체크가 밝게 남음) | C7, MB 다크모드 |
+| `theme-meta` | 머리에 `<meta name="color-scheme" content="light dark">`(light·dark 둘 다), `media`에 `prefers-color-scheme: light`·`dark`가 각각 붙은 `<meta name="theme-color">`, `@media (prefers-color-scheme: dark)` 안에서 `:root` 계열 선택자로 `--` 토큰을 다시 정의한 규칙 가운데 빠진 것을 세부에 나열한다. JS가 꺼진 다크 사용자의 라이트 화면과 어긋난 주소창 색을 막는다 | FP `<head>` 구성·테마 초기화, MB 다크모드 |
 | `small-text`(주의) | `font-size`가 숫자 하나로 12px(0.75rem) 미만. `var()`·`clamp()`·0은 판정하지 않음 | MB 접근성·성능(글자 크기 하한) |
 | `autoplay-pause` | `autoplay:`(false 제외)가 있는데 `autoplay.stop/start/pause/resume(` 호출도, 정지·재생·pause·play가 들어간 버튼 속성도 없음. 또는 `pause()/resume()`만 씀 | C10, MB 슬라이더(stop/start 이유) |
 | `data-section` | `data-section` 속성이 하나도 없음 | FP, MB 만드는 순서와 점검 |

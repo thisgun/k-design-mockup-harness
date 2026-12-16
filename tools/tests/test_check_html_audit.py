@@ -93,3 +93,39 @@ def test_real_browser_reports_a_box_that_only_overflows_at_320(tmp_path):
     results = {r[1]: r for r in cb.run_browser_checks(page) if r[0] == cb.ERROR}
 
     assert results["b-overflow"][3] == ("320px: scrollWidth 350 > innerWidth 320",)
+
+
+# ── 8. 머리의 테마 메타와 다크 미디어 토큰(theme-meta) ──
+
+COLOR_SCHEME_META = '<meta name="color-scheme" content="light dark">\n'
+LIGHT_THEME_COLOR = '<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">\n'
+DARK_THEME_COLOR = '<meta name="theme-color" content="#151417" media="(prefers-color-scheme: dark)">\n'
+DARK_MEDIA = ('@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) { --c-bg: #151417; --c-fg: #ecebef; '
+              '--c-muted: #a8a6ad; --c-line: rgb(255 255 255 / 0.14); --c-brand: #f07aa5; --c-on-brand: #1b1018; }\n}\n')
+
+
+def test_theme_meta_is_a_registered_warning_and_good_fixture_passes():
+    assert ch.CHECKS["theme-meta"].level == ch.WARN and ch.CHECKS["theme-meta"].basis
+    assert not warned(load("good.html"), "theme-meta")
+
+
+@pytest.mark.parametrize("old, new, named", [
+    (COLOR_SCHEME_META, "", "color-scheme"),
+    (COLOR_SCHEME_META, '<meta name="color-scheme" content="light">\n', "color-scheme"),
+    (DARK_THEME_COLOR, "", "theme-color"),
+    (LIGHT_THEME_COLOR, '<meta name="theme-color" content="#ffffff">\n', "theme-color"),
+    (DARK_MEDIA, "", "prefers-color-scheme"),
+    (DARK_MEDIA, '@media (prefers-color-scheme: dark) {\n  body { background: var(--c-bg); }\n}\n', "prefers-color-scheme"),
+    (DARK_MEDIA, '@media (prefers-color-scheme: dark) {\n  .card { --c-bg: var(--c-fg); }\n}\n', "prefers-color-scheme"),
+], ids=["no-color-scheme", "light-only-color-scheme", "no-dark-theme-color", "theme-color-without-media",
+        "no-dark-media-block", "dark-media-without-tokens", "dark-media-tokens-not-on-root"])
+def test_missing_or_incomplete_theme_head_is_warned(old, new, named):
+    found = static(mutate(old, new))
+    assert "theme-meta" in keys(found, ch.WARN)
+    assert named in " ".join(details(found, "theme-meta"))
+
+
+def test_theme_meta_accepts_other_media_spellings_and_reversed_order():
+    reordered = mutate(LIGHT_THEME_COLOR + DARK_THEME_COLOR, DARK_THEME_COLOR + LIGHT_THEME_COLOR.replace("(prefers-color-scheme: light)", "(prefers-color-scheme:light)"))
+    assert not warned(reordered, "theme-meta")
+    assert not warned(mutate(COLOR_SCHEME_META, '<meta name="color-scheme" content="dark light">\n'), "theme-meta")
