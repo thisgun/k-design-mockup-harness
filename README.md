@@ -40,7 +40,7 @@ python tools/check_html.py index.html --browser    # Playwright가 있으면 브
 | 패턴 카드 | `references/patterns/` | 직접 만든 시안에서 구조·값·규칙만 정제한 카드 22장과 한국형 게시판 화면을 정리한 공통 카드 1장(쇼핑몰, 병원 외 업종 포함) |
 | 업종 관행 | `references/industries.md` | 쇼핑몰·병원·세무·교회·공공·행사 등 필수·선택·금지 섹션 |
 | 문구·타이포·원칙 | `references/writing.md`, `korean-typography.md`, `principles.md`, `ai-tells.md` | 업종별 말투, 한글 글자 규칙, 사람 관점 원칙, AI 기본값 패턴 번호 목록 |
-| 검사 도구 | `tools/check_html.py` | 단일 HTML을 오류·주의·미검증으로 판정(항목 37개). `tools/README.md` 참고 |
+| 검사 도구 | `tools/check_html.py` | 단일 HTML을 오류·주의·미검증으로 판정(정적 검사와 `--browser` 브라우저 검사). `tools/README.md` 참고 |
 | 평가 | `evals/` | 시나리오 5개와 채점 기준, 채점 실행기 `run_eval.py`. `evals/README.md` 참고 |
 | 내보내기 | `tools/export_skills.py` | 다른 도구의 스킬 폴더로 경로를 바꿔 복사. `tools/EXPORT.md` 참고 |
 

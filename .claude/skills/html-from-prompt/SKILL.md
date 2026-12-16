@@ -8,7 +8,7 @@ description: 사용자 프롬프트(업종, 목적, 분위기, 페이지 유형)
 한국 웹사이트 관행에 맞는 HTML 시안을 프롬프트 한 번으로 출력한다. 서브에이전트가 없어도 이 스킬 하나만 읽으면 동작하게 썼다.
 
 ## 규칙 우선순위
-충돌하면 위가 이긴다: ① 사용자 프롬프트 ② `html-mockup-build` 스킬의 규칙(투명→스크롤 헤더, hover 메가메뉴, 왼쪽 사이드메뉴, Swiper) ③ 패턴 카드의 값 ④ 한국 사이트의 일반 관행. 이유: 카드는 한 사이트의 측정값이라 하네스가 요구하는 동작과 다를 수 있기 때문이다(예: 카드가 모바일 메뉴를 헤더 아래 패널로 기록해도 시안은 왼쪽 사이드메뉴로 만든다). 카드의 「메가메뉴: 없음」처럼 ②의 동작을 빼는 값도 ③이라 ②를 따른다(한 페이지짜리 사이트면 메가메뉴의 링크는 페이지 안 구역으로 이어진다). 카드를 따르지 않은 곳은 응답의 "카드와 다르게 한 점"에 적는다. 카드의 타이포 값은 하네스 하한(글자 12px 이상, 본문 행간 1.5 이상, 한글 이탤릭 금지, 한글 양수 자간 금지) 안에서만 따른다. 카드 값이 하한을 어기면 하한을 따르고 "카드와 다르게 한 점"에 적는다.
+충돌하면 위가 이긴다: ① 사용자 프롬프트 ② `html-mockup-build` 스킬의 규칙(투명→스크롤 헤더, hover 메가메뉴, 왼쪽 사이드메뉴, Swiper) ③ 패턴 카드의 값과 `references/industries.md`의 업종 관행 ④ 한국 사이트의 일반 관행. 업종 문서가 메뉴를 줄이라고 하면 항목 수를 줄이고, ②의 메뉴 구조(`nav`, 메가메뉴, 사이드메뉴)는 둔다. 이유: 카드는 한 사이트의 측정값이라 하네스가 요구하는 동작과 다를 수 있기 때문이다(예: 카드가 모바일 메뉴를 헤더 아래 패널로 기록해도 시안은 왼쪽 사이드메뉴로 만든다). 카드의 「메가메뉴: 없음」처럼 ②의 동작을 빼는 값도 ③이라 ②를 따른다(한 페이지짜리 사이트면 메가메뉴의 링크는 페이지 안 구역으로 이어진다). 카드를 따르지 않은 곳은 응답의 "카드와 다르게 한 점"에 적는다. 카드의 타이포 값은 하네스 하한(글자 12px 이상, 본문 행간 1.5 이상, 한글 이탤릭 금지, 한글 양수 자간 금지) 안에서만 따른다. 카드 값이 하한을 어기면 하한을 따르고 "카드와 다르게 한 점"에 적는다.
 
 ## 읽을 문서
 항상: 이 스킬, `html-mockup-build` 스킬, `references/writing.md`, `references/principles.md`, `references/industries.md`(공통 절과 해당 업종 절만), 고른 카드 1~2장(맞는 카드가 없으면 카드는 읽지 않는다). 점검 때만: `references/korean-typography.md`(생성에는 `html-mockup-build`의 「한글 타이포」 요약값을 쓴다), `references/ai-tells.md`(자체 점검에는 「한눈에 보기」 표만).
@@ -32,13 +32,13 @@ description: 사용자 프롬프트(업종, 목적, 분위기, 페이지 유형)
 **출력 형태: 단일 파일**
 - 파일명은 `index.html`이다. 같은 폴더에 `index.html`이 이미 있으면 덮어쓰지 말고 `index-{주제}.html`로 저장하고 알린다.
 - `html-mockup-build`의 파일 구조를 한 파일에 이렇게 옮긴다: `tokens.css` → `<style>` 맨 위 `:root` 토큰 블록(다크는 `:root[data-theme="dark"]`), `base/header/sections.css` → 그 뒤 규칙, `ui.js`·`sliders.js`·`mega.js` → `<body>` 끝 `<script>` 한 블록 안의 구역(슬라이더 프리셋은 `SLIDER_PRESETS` 객체). 색 리터럴은 토큰 블록에만 쓴다(`transparent`, `currentColor`, `inherit`, `none`과, 토큰과 같은 값을 쓰는 `<meta name="theme-color">`는 허용). SVG 자리표시도 `html-mockup-build` 「파일 구조」대로 CSS 클래스로 칠한다.
-- `<head>`에는 메타(`charset`, `viewport`, 내용이 있는 `description`, `<meta name="color-scheme" content="light dark">`, 라이트·다크 각각 `media="(prefers-color-scheme: ...)"`를 붙인 `<meta name="theme-color">` 두 개), 글꼴 CSS, Swiper CSS, 테마 초기화 스크립트(아래), `<style>` 한 블록을 둔다.
+- `<head>`에는 메타(`charset`, `viewport`, 내용이 있는 `description`, `<meta name="color-scheme" content="light dark">`, 라이트·다크 각각 `media="(prefers-color-scheme: ...)"`를 붙인 `<meta name="theme-color">` 두 개), 글꼴 CSS, Swiper CSS(슬라이더가 있을 때만), 테마 초기화 스크립트(아래), `<style>` 한 블록을 둔다.
 - 글꼴: Pretendard Variable(OFL) `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css`를 쓰고 대체 스택(`"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`)을 붙인다. 글꼴 가족은 최대 2개. 허용되는 외부 글꼴은 Pretendard 하나이므로 카드가 세리프나 보조 서체를 쓰더라도 시스템 세리프 스택(`"AppleMyungjo", "Batang", Georgia, serif`)으로 대신하고 본문은 Pretendard로 둔다.
 - **테마 초기화는 `<head>`의 인라인 스크립트 5줄 이내**로 한다(저장값 → 시스템 설정 순, `try/catch`). 이유: `<body>` 끝에서 정하면 다크 사용자에게 라이트 화면이 번쩍인다. JS가 꺼진 경우를 위해 `@media (prefers-color-scheme: dark)`로 같은 다크 토큰을 한 번 더 정의한다.
-- Swiper: `https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.css`와 `.../swiper-bundle.min.js`(`defer`). 무결성 해시는 CSS `sha384-+eoVPirEHy8XSrf7sRozx+2OTKCWm1qfVFWnQ7qiXW6vAb+GUXRw4gq7sU+hq6HG`, JS `sha384-TmUUNA9gRm9TspAqMh20CdxlcwkNFW3UyIOibSljonhpJ1UfGenJDyQvO/EbWwpW`에 `crossorigin="anonymous"`. 버전을 올릴 때만 jsdelivr API로 확인하고 해시를 직접 계산해 바꾼다.
+- Swiper(슬라이더가 있을 때만 불러온다): `https://cdn.jsdelivr.net/npm/swiper@12.2.0/swiper-bundle.min.css`와 `.../swiper-bundle.min.js`(`defer`). 무결성 해시는 CSS `sha384-+eoVPirEHy8XSrf7sRozx+2OTKCWm1qfVFWnQ7qiXW6vAb+GUXRw4gq7sU+hq6HG`, JS `sha384-TmUUNA9gRm9TspAqMh20CdxlcwkNFW3UyIOibSljonhpJ1UfGenJDyQvO/EbWwpW`에 `crossorigin="anonymous"`. 버전을 올릴 때만 jsdelivr API로 확인하고 해시를 직접 계산해 바꾼다.
 - **스크립트 실행 순서**: 인라인 `<script>`는 `document.addEventListener('DOMContentLoaded', init)`로 시작하고 그 안에서 Swiper를 초기화한다(이유와 `typeof Swiper` 가드는 `html-mockup-build` 「슬라이더」의 초기화 시점).
 - 단일 파일에도 `html-mockup-build`의 다음 규칙을 그대로 적용한다: 전역 `[hidden]` 규칙, 스킵 링크, `color-scheme`, 글자 크기 하한(「접근성·성능」), `html:lang(ko)` 줄바꿈과 글자 규칙(「한글 타이포」), 자동 재생 슬라이더의 일시정지/재생 버튼(「슬라이더」).
-- 구역에 `data-section="header|hero|..."`를 붙인다. 분량은 보통 1,100~1,400줄이면 충분하다. 1,500줄은 권장값이 아니라 상한이다(1,500줄을 넘으면 검사 도구가 주의, 2,000줄을 넘으면 오류로 본다). 한도까지 채우려고 섹션이나 장식을 늘리지 않는다. 길수록 만드는 시간이 늘어난다. 반복되는 상품·카드는 JS 데이터 배열과 렌더 함수로 만들어 줄 수를 줄인다.
+- 구역에 `data-section="header|hero|..."`를 붙인다. 분량은 보통 1,100~1,400줄이면 충분하다. 1,500줄은 권장값이 아니라 상한이다(1,500줄을 넘으면 검사 도구가 주의, 2,000줄을 넘으면 오류로 본다). 한도까지 채우려고 섹션이나 장식을 늘리지 않는다. 길수록 만드는 시간이 늘어난다. 반복되는 상품·카드는 JS 데이터 배열과 렌더 함수로 만들어 줄 수를 줄인다. 렌더 함수는 `<template>`을 복제하고 글자는 `textContent`로 넣는다(`innerHTML`은 검사 `inner-html`이 주의로 잡는다).
 - 줄 수를 맞추려고 코드를 한 줄에 몰아 쓰지 않는다. 분량이 길면 반복 카드를 데이터 배열로 렌더한다.
 
 **내용 규칙**

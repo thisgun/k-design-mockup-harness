@@ -41,7 +41,7 @@ description: 완성된 HTML 시안을 폭별·스크롤 상태별·라이트/다
 
 **F. 레퍼런스 흔적**: `_workspace/reference.txt`의 도메인과 명세서 "따라 하지 않을 것"에 적힌 상표·제품명·플랫폼명을 `Grep`으로 `index.html`, `assets/`, `.claude/`, `CLAUDE.md`, `README.md`에서 찾는다(대소문자 무시). 한 건이라도 나오면 "높음". 로고·사진 파일이 레퍼런스 것이 아닌지도 확인한다.
 
-**G. 기본기**: 콘솔 오류 없음, 색 리터럴이 `tokens.css` 밖에 없음(`Grep`으로 확인), 파일 800줄 이하, `prefers-reduced-motion` 대응
+**G. 기본기**: 콘솔 오류 없음, 색 리터럴이 `tokens.css` 밖에 없음(`Grep`으로 확인), 여러 파일 구조에서는 파일마다 800줄 이하(단일 `index.html`은 `html-from-prompt`의 한도로 본다. 1,500줄 상한), `prefers-reduced-motion` 대응
 
 **H. 슬라이더(Swiper)**: 모든 슬라이더에서 확인한다.
 - 마우스 드래그: 슬라이드를 마우스로 끌어 다음·이전 슬라이드로 넘어가는가. 스와이프 거리와 속도를 지정해야 하므로 CDP 마우스 입력(`mousePressed` → 여러 번의 `mouseMoved` → `mouseReleased`)으로 확인한다. `drag` 도구는 요소를 다른 요소 위로 놓는 동작이라 스와이프를 재현하지 못한다. 카드 슬라이더는 절반쯤 천천히 밀어도 넘어가야 한다(`longSwipesRatio`).
