@@ -168,12 +168,24 @@ def resets_italic(decls: tuple, tag: str) -> bool:
                for d in decls)
 
 
+def class_resets_italic(decls: tuple, tag: str, element) -> bool:
+    """요소가 가진 단순 클래스(.hl, tag.hl) 중 하나에 font-style: normal이 걸려 있는가."""
+    for d in decls:
+        if d.prop != "font-style" or not NORMAL.match(d.value):
+            continue
+        for part in selectors_of(d):
+            simple = simple_class(part)
+            if simple and simple[0] in (None, tag) and simple[1] in element.classes:
+                return True
+    return False
+
+
 def native_italic_hits(decls: tuple, classes: ClassIndex) -> tuple:
     """한글이 든 em·i·cite·address는 font-style: normal 규칙이 없으면 브라우저 기본 이탤릭으로 그려진다."""
     hits = []
     for tag in sorted(NATIVE_ITALIC_TAGS):
         shown = [e for e in classes.tagged(tag) if HANGUL.search(e.text)]
-        if shown and not resets_italic(decls, tag):
+        if shown and not resets_italic(decls, tag) and not all(class_resets_italic(decls, tag, e) for e in shown):
             hits.append(f"{shown[0].line}행 <{tag}> 한글 {len(shown)}곳, font-style: normal 규칙 없음")
     return tuple(hits)
 

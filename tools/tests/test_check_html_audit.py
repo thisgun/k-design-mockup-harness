@@ -425,3 +425,13 @@ def test_unobserve_in_a_reveal_observer_is_warned_but_in_a_count_up_observer_is_
     count_up = "const co = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { startCount(e.target); co.unobserve(e.target); } }));"
     assert warned(with_script(reveal), "reveal-rules")
     assert not warned(mutate("</body>", f"<script>{count_up}</script></body>"), "reveal-rules")
+
+
+# ── 21. 클래스로 이탤릭을 되돌린 em(korean-italic 오판정) ──
+
+def test_em_reset_through_its_class_is_not_warned_but_a_classless_em_still_is():
+    reset = ".hl { font-style: normal; }"
+    assert not italic_details(with_markup_and_rule('<p><em class="hl">모든 상품</em></p>', reset))
+    assert not italic_details(with_markup_and_rule('<p><em class="x hl">모든 상품</em></p>', "em.hl { font-style: normal; }"))
+    assert "<em>" in italic_details(with_markup_and_rule('<p><em class="hl">모든</em> <em>상품</em></p>', reset))
+    assert "<em>" in italic_details(with_markup_and_rule('<p><em class="hl">모든 상품</em></p>', ".hl { color: red; }"))
