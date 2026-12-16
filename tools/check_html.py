@@ -621,7 +621,8 @@ def check_long_swipes(doc: Document) -> list:
     return finding("long-swipes", "Swiper 공통 옵션에 longSwipesRatio가 없습니다(기본값 0.5는 천천히 밀면 되돌아갑니다).")
 
 
-SLOW_TRANSITION = re.compile(r"(?<![\w-])(?:all|(?:min-|max-)?(?:width|height)|top|left|right|bottom|margin(?:-[\w]+)*|padding(?:-[\w]+)*)(?![\w-])", re.IGNORECASE)
+SLOW_TRANSITION = re.compile(r"(?<![\w-])(?:all|(?:min-|max-)?(?:width|height)|top|left|right|bottom|margin(?:-[\w]+)*|padding(?:-[\w]+)*|font-size|(?:row-|column-)?gap|inset(?:-[\w]+)*|grid-template-(?:rows|columns))(?![\w-])", re.IGNORECASE)
+TIME_FIRST = re.compile(r"^\s*\.?\d[\d.]*m?s\b", re.IGNORECASE)
 GLOBAL_ROOTS = frozenset({"html", ":root", "body"})
 
 
@@ -631,6 +632,8 @@ def check_motion_props(doc: Document) -> list:
     for decl in typo.collect_declarations(doc.styles):
         if decl.prop in ("transition", "transition-property"):
             names = sorted({m.group(0).lower() for m in SLOW_TRANSITION.finditer(decl.value)})
+            if decl.prop == "transition" and any(TIME_FIRST.match(item) for item in re.split(r",(?![^()]*\))", decl.value)):
+                names = sorted({*names, "all(속성 이름 없이 시간부터 씀)"})
             if names:
                 hits.append(f"transition에 {', '.join(names)}: {decl.describe()}")
         elif decl.prop == "scrollbar-gutter" and "stable" in decl.value.lower() and GLOBAL_ROOTS & {p.lower() for p in typo.selectors_of(decl)}:

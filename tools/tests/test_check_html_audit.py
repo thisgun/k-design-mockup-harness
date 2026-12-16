@@ -435,3 +435,29 @@ def test_em_reset_through_its_class_is_not_warned_but_a_classless_em_still_is():
     assert not italic_details(with_markup_and_rule('<p><em class="x hl">모든 상품</em></p>', "em.hl { font-style: normal; }"))
     assert "<em>" in italic_details(with_markup_and_rule('<p><em class="hl">모든</em> <em>상품</em></p>', reset))
     assert "<em>" in italic_details(with_markup_and_rule('<p><em class="hl">모든 상품</em></p>', ".hl { color: red; }"))
+
+
+# ── 22. 속성 이름 없는 transition 과 더한 레이아웃 속성(motion-props 놓침) ──
+
+@pytest.mark.parametrize("rule", [
+    ".a { transition: .3s ease; }",
+    ".a { transition: 200ms; }",
+    ".a { transition: opacity .2s, 0.3s ease; }",
+    ".a { transition: font-size .2s; }",
+    ".a { transition: gap .2s; }",
+    ".a { transition: inset .2s; }",
+    ".a { transition-property: grid-template-rows; }",
+    ".a { transition: grid-template-columns .2s; }",
+])
+def test_implicit_all_and_added_layout_transitions_are_warned(rule):
+    assert "transition" in motion_hits(rule)
+
+
+@pytest.mark.parametrize("rule", [
+    ".a { transition: opacity .3s cubic-bezier(0, 0, 1, 1); }",
+    ".a { transition: transform 200ms, opacity 200ms; }",
+    ".a { transition: var(--t); }",
+    ".a { transition-duration: .3s; }",
+])
+def test_named_property_transitions_are_not_implicit_all(rule):
+    assert not motion_hits(rule)
