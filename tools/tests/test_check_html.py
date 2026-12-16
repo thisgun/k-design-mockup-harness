@@ -676,3 +676,11 @@ def test_real_browser_reduced_ignores_buttons_that_do_not_pause_a_slider(tmp_pat
     text = load("good.html").replace("</main>", extra + "</main>", 1)
 
     assert "b-reduced" not in browser_errors(tmp_path, text)
+
+
+@needs_browser
+def test_real_browser_reduced_still_catches_an_english_pause_button(tmp_path):
+    text = load("good.html").replace('aria-label="자동 재생 일시정지"', 'aria-label="Pause autoplay"', 1)
+    text = text.replace("if (!hasAutoplay) { button.hidden = true; return; }", "", 1)
+
+    assert "b-reduced" in browser_errors(tmp_path, text)

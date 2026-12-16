@@ -260,7 +260,7 @@ PAUSE_BUTTONS_JS = """() => { """ + VISIBLE_JS + """
     return !!b.closest('.swiper') || !!(c && (c.matches('.swiper') || c.querySelector('.swiper')))
       || !!(b.parentElement && b.parentElement.querySelector(':scope > .swiper')); };
   return [...document.querySelectorAll('button, [role="button"]')]
-    .filter((b) => /일시\s*정지|정지|재생|\b(?:pause|play)\b/i.test([b.getAttribute('aria-label'), b.title, b.textContent].join(' ')))
+    .filter((b) => /일시\\s*정지|정지|재생|\\b(?:pause|play)\\b/i.test([b.getAttribute('aria-label'), b.title, b.textContent].join(' ')))
     .filter(ofSlider).filter(vis).map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 30)); }"""
 
 IS_DARK_JS = "() => document.documentElement.getAttribute('data-theme') === 'dark'"
