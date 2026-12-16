@@ -640,7 +640,7 @@ def check_motion_props(doc: Document) -> list:
     return finding("motion-props", f"움직임 속성 규칙을 어긴 곳이 {len(hits)}곳 있습니다(전환은 transform·opacity·clip-path·색만, 전역 scrollbar-gutter는 쓰지 않습니다).", hits)
 
 
-KEYBOARD_ON =r"\bkeyboard\s*:\s*(?:true\b|\{[^}]*\benabled\s*:\s*true\b)"
+KEYBOARD_ON = r"\bkeyboard\s*:\s*(?:true\b|\{[^}]*\benabled\s*:\s*true\b)"
 
 
 def check_swiper_options(doc: Document) -> list:
