@@ -346,3 +346,51 @@ def test_swiper_keyboard_option_enabled_is_warned(option):
                                   "// keyboard: { enabled: true } 는 쓰지 않는다"])
 def test_other_keyboard_code_is_not_warned(code):
     assert not swiper_options(with_script(code))
+
+
+# ── 18. 움직임 속성 제한과 전역 scrollbar-gutter(motion-props) ──
+
+def motion_hits(rule: str) -> str:
+    found = static(with_css(rule))
+    return " ".join(details(found, "motion-props")) if "motion-props" in keys(found, ch.WARN) else ""
+
+
+def test_motion_props_is_a_registered_warning_and_good_fixture_passes():
+    assert ch.CHECKS["motion-props"].level == ch.WARN and ch.CHECKS["motion-props"].basis
+    assert "motion-props" not in keys(static(load("good.html")), ch.WARN)
+
+
+@pytest.mark.parametrize("rule", [
+    ".header { transition: all .3s; }",
+    ".header { transition: transform .3s, height .3s; }",
+    ".card { transition-property: margin-top, opacity; }",
+    ".panel { transition: max-height .3s ease; }",
+    ".drawer { transition: left var(--dur) ease-out; }",
+    "a { transition: padding-inline 120ms; }",
+    ".x { transition: opacity .2s, width .2s !important; }",
+])
+def test_transition_of_all_or_layout_properties_is_warned(rule):
+    assert "transition" in motion_hits(rule)
+
+
+@pytest.mark.parametrize("rule", [
+    ".header { transition: background-color var(--dur), color var(--dur); }",
+    ".card { transition: transform .3s ease, opacity .3s ease, clip-path .3s; }",
+    ".card { transition: none; }",
+    ".card { transition: opacity .3s; margin: 0; width: 100%; }",
+    ".card { transition: var(--t-card); }",
+])
+def test_transition_of_allowed_properties_is_not_warned(rule):
+    assert not motion_hits(rule)
+
+
+@pytest.mark.parametrize("rule", ["html { scrollbar-gutter: stable; }", "body { scrollbar-gutter: stable both-edges; }",
+                                  ":root { scrollbar-gutter: stable; }", "html, body { scrollbar-gutter: stable; }"])
+def test_global_scrollbar_gutter_is_warned(rule):
+    assert "scrollbar-gutter" in motion_hits(rule)
+
+
+@pytest.mark.parametrize("rule", ["html { scrollbar-gutter: auto; }", ".modal-open { scrollbar-gutter: stable; }",
+                                  ".panel { scrollbar-gutter: stable; }"])
+def test_other_scrollbar_gutter_uses_are_not_warned(rule):
+    assert not motion_hits(rule)

@@ -94,6 +94,7 @@ CHECKS = {
     "dialog-drawer": CheckInfo("<dialog> 사이드메뉴(showModal)", WARN, f"C6, {MOCKUP} 모바일 사이드메뉴"),
     "long-swipes": CheckInfo("longSwipesRatio", WARN, f"{MOCKUP} 슬라이더 드래그 민감도"),
     "swiper-options": CheckInfo("목록 슬라이더 slideRole, keyboard.enabled 금지", WARN, f"{MOCKUP} 슬라이더 접근성·키보드"),
+    "motion-props": CheckInfo("transition의 all·레이아웃 속성, 전역 scrollbar-gutter", WARN, f"{MOCKUP} 헤더·스크롤 등장 연출·사이드메뉴(transition, scrollbar-gutter)"),
     "reveal-rules": CheckInfo("스크롤 등장 연출의 금지 규칙(unobserve, will-change, Swiper·히어로·머리의 .reveal)", WARN, f"{MOCKUP} 스크롤 등장 연출, {FROM_PROMPT} §5 ⑦"),
     # 한글 타이포·AI 기본값 패턴(구현: check_html_typo.py). ai-tells.md 번호는 typo 모듈의 상수와 같다.
     "keep-all": CheckInfo("word-break: keep-all(한글 어절 줄바꿈)", WARN, f"{KOREAN_TYPO} 줄바꿈, {TELLS} {typo.KEEP_ALL_ID}"),
@@ -620,7 +621,26 @@ def check_long_swipes(doc: Document) -> list:
     return finding("long-swipes", "Swiper 공통 옵션에 longSwipesRatio가 없습니다(기본값 0.5는 천천히 밀면 되돌아갑니다).")
 
 
-KEYBOARD_ON = r"\bkeyboard\s*:\s*(?:true\b|\{[^}]*\benabled\s*:\s*true\b)"
+SLOW_TRANSITION = re.compile(r"(?<![\w-])(?:all|(?:min-|max-)?(?:width|height)|top|left|right|bottom|margin(?:-[\w]+)*|padding(?:-[\w]+)*)(?![\w-])", re.IGNORECASE)
+GLOBAL_ROOTS = frozenset({"html", ":root", "body"})
+
+
+def check_motion_props(doc: Document) -> list:
+    """transition에 all이나 레이아웃 속성을 걸거나 html·:root·body에 scrollbar-gutter: stable을 건 곳."""
+    hits = []
+    for decl in typo.collect_declarations(doc.styles):
+        if decl.prop in ("transition", "transition-property"):
+            names = sorted({m.group(0).lower() for m in SLOW_TRANSITION.finditer(decl.value)})
+            if names:
+                hits.append(f"transition에 {', '.join(names)}: {decl.describe()}")
+        elif decl.prop == "scrollbar-gutter" and "stable" in decl.value.lower() and GLOBAL_ROOTS & {p.lower() for p in typo.selectors_of(decl)}:
+            hits.append(f"전역 scrollbar-gutter: {decl.describe()}")
+    if not hits:
+        return []
+    return finding("motion-props", f"움직임 속성 규칙을 어긴 곳이 {len(hits)}곳 있습니다(전환은 transform·opacity·clip-path·색만, 전역 scrollbar-gutter는 쓰지 않습니다).", hits)
+
+
+KEYBOARD_ON =r"\bkeyboard\s*:\s*(?:true\b|\{[^}]*\benabled\s*:\s*true\b)"
 
 
 def check_swiper_options(doc: Document) -> list:
@@ -662,7 +682,7 @@ STATIC_CHECKS = (
     check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_theme_meta, check_inner_html,
     check_console_log, check_img_alt, check_color_scheme, check_small_text,
     check_form_label, check_form_consent, check_tabpanel_empty, check_icon_name, check_skip_link, check_meta_description,
-    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_swiper_options, check_reveal_rules, check_typography,
+    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_swiper_options, check_motion_props, check_reveal_rules, check_typography,
 )
 
 

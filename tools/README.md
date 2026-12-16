@@ -64,7 +64,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 상한(보통 1,100~1,400줄)」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
-### 주의 (정적, 23개 항목. 그중 `form-label`·`icon-name`은 오류)
+### 주의 (정적, 24개 항목. 그중 `form-label`·`icon-name`은 오류)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
@@ -90,6 +90,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `long-swipes` | `new Swiper`가 있는데 `longSwipesRatio`가 없음 | MB 슬라이더 드래그 민감도 |
 | `swiper-options` | `ul.swiper-wrapper`가 있는데 스크립트(주석 제외)에 `slideRole`이 없음. 또는 스크립트에 `keyboard: true`, `keyboard: { …enabled: true }`(키보드 기본 기능은 화면의 모든 슬라이더를 함께 넘긴다). 걸린 곳을 세부에 나열한다. `slideRole` 값이 `listitem`인지는 보지 않는다 | MB 슬라이더(목록 슬라이더 `slideRole`, 키보드) |
 | `reveal-rules` | 스크립트(주석 제외)에 `unobserve(` 호출, CSS 어디든 `will-change` 선언, `swiper`와 `reveal` 클래스를 함께 가진 요소, `data-section="hero"` 또는 `"header"` 안(자신 포함)의 `.reveal`. 걸린 곳을 세부에 나열한다. 양방향 재생이 깨지거나 첫 화면이 비거나 슬라이더가 안 끌리는 구현을 모양으로 잡는다 | MB 스크롤 등장 연출(`unobserve`·`will-change`·Swiper·히어로), FP §5 ⑦ |
+| `motion-props` | `transition`·`transition-property` 값에 `all`이나 레이아웃 속성(`width`·`height`와 `min-`·`max-` 짝, `top`·`left`·`right`·`bottom`, `margin*`·`padding*`)이 있음. 또는 `html`·`:root`·`body` 선택자의 `scrollbar-gutter`에 `stable`. `var()`에 든 값은 판정하지 않고, `html.is-lock` 같은 잠금용 선택자는 전역이 아니라 보지 않는다 | MB 헤더·스크롤 등장 연출·모바일 사이드메뉴 |
 
 ### 주의 (정적, 한글 타이포·AI 기본값 패턴, 9개 항목)
 구현은 `check_html_typo.py`. 근거 약어: **KT** = `references/korean-typography.md`, **AT** = `references/ai-tells.md`(번호는 그 문서의 항목). 모두 `<style>`(주석·문자열 제외)만 보고, `var()`·`calc()`·`clamp()` 같은 동적 값은 판정하지 않는다.
