@@ -108,7 +108,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `b-overflow` | 다섯 폭에서 `document.documentElement.scrollWidth > innerWidth` | C6, FP §5 ⑤ |
 | `b-overlap` | 다섯 폭에서 버튼·링크(`button`, `a[href]`)의 상자가, 조상도 자손도 아니고 바탕색이 있는 요소와 가로·세로 모두 8px 이상 겹침. 둘 다 일반 흐름(공통 조상까지 `absolute`·`fixed`·`sticky` 없음)일 때만 본다. 높이를 잘못 준 막대나 음수 여백이 버튼을 덮을 때 생긴다. 슬라이더 안과 일부러 띄운 요소(배지, 떠 있는 버튼)는 보지 않는다 | C6 |
 | `b-squeezed` | 다섯 폭에서 글자 12자 이상인 글 요소(`p`, `li`, `h1`~`h4`, `dd`, `dt`, `figcaption`, `blockquote`)가 글자 6개 폭보다 좁은 칸에서 5줄 이상으로 접힘. 격자 칸 지정이 다른 규칙에 덮여 카드가 좁아질 때 생기며 가로 넘침이 없어 `b-overflow`로는 보이지 않는다 | C6 |
-| `b-swiper` | `.swiper`가 없거나 `swiper-initialized`가 아닌 것이 있음 | C11, C5 |
+| `b-swiper` | `.swiper` 가운데 `swiper-initialized`가 아닌 것이 있음. 슬라이더가 없는 페이지는 통과(정적 검사 `swiper-dcl`과 같은 조건부 규칙이고, 직접 만든 슬라이더는 `swiper-dcl`이 잡는다) | C11, C5 |
 | `b-header` | 1440에서 스크롤 0일 때 `is-scrolled`가 없고, 600px 스크롤하면 생기고, 0으로 돌아오면 사라지는지(헤더 자신·조상·자손 중 하나에 붙으면 인정) | C3 |
 | `b-mega` | 1440에서 `header nav [data-mega]`(없으면 `aria-controls` 버튼) 첫 항목에 hover하면 `aria-expanded="true"`, 헤더 `is-mega-open`, 또는 `aria-controls` 패널이 보이는지. 그 전에, 닫힌 판(`aria-controls` 대상과 `header .mega`) 안의 링크·버튼이 Tab 포커스를 받지 않는지(`visibility: hidden`, `display: none`, `inert`, `tabindex="-1"` 가운데 하나면 통과. `opacity: 0`만이면 실패) | C4 |
 | `b-drawer` | 375에서 보이는 `[aria-controls][aria-expanded]`(dialog를 가리키는 것 우선)를 누르면 `dialog[open]`, 왼쪽에 붙음, 딤 클릭으로 닫힘, Esc로 닫힘 | C6, MB 모바일 사이드메뉴 |

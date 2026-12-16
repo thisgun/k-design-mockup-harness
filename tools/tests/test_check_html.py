@@ -523,7 +523,8 @@ def test_browser_judges():
               1440: {"scrollWidth": 1440, "innerWidth": 1440, "swipers": 2, "idle": ["hero"]}}
     assert cb.judge_overflow(survey)[1] == ["375px: scrollWidth 400 > innerWidth 375"]
     assert cb.judge_swiper(survey)[1] == ["hero (375·1440px)"]
-    assert cb.judge_swiper({1440: {"swipers": 0, "idle": []}})[0].startswith(".swiper 요소가")
+    # 슬라이더가 없는 페이지는 통과한다(정적 검사 swiper-dcl 과 같은 조건부 규칙)
+    assert cb.judge_swiper({1440: {"swipers": 0, "idle": []}, 375: {"swipers": 0, "idle": []}}) is None
     assert cb.judge_overflow({1440: survey[1440]}) is None
 
 

@@ -371,9 +371,7 @@ def judge_popups(results: dict):
 
 
 def judge_swiper(survey: dict):
-    first = survey[DESKTOP]
-    if not first["swipers"]:
-        return ".swiper 요소가 하나도 없습니다(슬라이더를 Swiper로 만들지 않았습니다).", []
+    """슬라이더가 없는 페이지는 통과한다. 규칙은 「슬라이더가 있으면 Swiper」이고, 직접 만든 슬라이더는 정적 검사 swiper-dcl 이 잡는다."""
     idle = group_by_width((w, name) for w, r in survey.items() for name in r["idle"])
     return ("초기화되지 않은 .swiper가 있습니다(Swiper 로드 실패, 해시 오류, 초기화 순서 문제).", idle) if idle else None
 
