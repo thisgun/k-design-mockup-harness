@@ -12,6 +12,8 @@ from pathlib import Path
 
 ERROR, UNVERIFIED = "오류", "미검증"
 WIDTHS = (375, 960, 1024, 1100, 1440)
+# 가로 넘침만 더 좁은 폭에서도 잰다. 다른 측정까지 넓히면 실행 시간이 늘고 새 오판정이 생긴다.
+OVERFLOW_ONLY_WIDTHS = (320,)
 DESKTOP, MOBILE = 1440, 375
 VIEW_HEIGHT = 900
 SETTLE_MS = 400
@@ -32,7 +34,7 @@ class BrowserCheck:
 
 BROWSER_CHECKS = {
     "b-console": BrowserCheck("콘솔 오류(브라우저)", "C9"),
-    "b-overflow": BrowserCheck("가로 넘침 375·960·1024·1100·1440(브라우저)", "C6, html-from-prompt §5 ⑤"),
+    "b-overflow": BrowserCheck("가로 넘침 320·375·960·1024·1100·1440(브라우저)", "C6, html-from-prompt §5 ⑤"),
     "b-overlap": BrowserCheck("버튼·링크가 옆 요소와 겹침 375·960·1024·1100·1440(브라우저)", "C6"),
     "b-squeezed": BrowserCheck("좁은 칸에 찌그러진 글 375·960·1024·1100·1440(브라우저)", "C6"),
     "b-swiper": BrowserCheck(".swiper 초기화(브라우저)", "C11, C5"),
@@ -205,6 +207,8 @@ FOOTER_POPUP_JS = """async (settleMs) => {
   return [...new Set(out)];
 }"""
 
+WIDTH_JS = "() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })"
+
 SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
   squeezed: """ + SQUEEZED_JS + """,
   overlaps: """ + OVERLAP_JS + """,
@@ -331,6 +335,9 @@ def group_by_width(pairs) -> list:
 
 def survey_widths(browser, url: str, errors: list) -> dict:
     results = {}
+    for width in OVERFLOW_ONLY_WIDTHS:
+        with opened(browser, url, width, errors) as page:
+            results[width] = page.evaluate(WIDTH_JS)
     for width in WIDTHS:
         with opened(browser, url, width, errors) as page:
             results[width] = page.evaluate(SURVEY_JS)
@@ -380,7 +387,7 @@ def judge_popups(results: dict):
 
 def judge_swiper(survey: dict):
     """슬라이더가 없는 페이지는 통과한다. 규칙은 「슬라이더가 있으면 Swiper」이고, 직접 만든 슬라이더는 정적 검사 swiper-dcl 이 잡는다."""
-    idle = group_by_width((w, name) for w, r in survey.items() for name in r["idle"])
+    idle = group_by_width((w, name) for w, r in survey.items() for name in r.get("idle", []))
     return ("초기화되지 않은 .swiper가 있습니다(Swiper 로드 실패, 해시 오류, 초기화 순서 문제).", idle) if idle else None
 
 

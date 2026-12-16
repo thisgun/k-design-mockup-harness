@@ -101,12 +101,12 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `tell-emoji` | 화면 글자(스크립트·스타일·template·주석·태그 속성 제외, 문자 참조는 풀어서)에 이모지가 3개 이상. 이모지로 기본 표시되는 문자만 센다(×·›···★·✓ 같은 단순 기호는 제외, 뒤에 U+FE0F가 붙으면 셈). 결합 이모지·국기는 하나로 센다 | AT IC-1, `references/writing.md` 5절 |
 
 ### 브라우저 (`--browser`, 13개 항목, 실패는 오류)
-폭 375·960·1024·1100·1440, 높이 900, 각 검사마다 새 컨텍스트로 `file://`을 연다.
+폭 375·960·1024·1100·1440(가로 넘침만 320도), 높이 900, 각 검사마다 새 컨텍스트로 `file://`을 연다.
 
 | key | 판정 | 근거 |
 |---|---|---|
 | `b-console` | 모든 검사 중 생긴 콘솔 `error`와 페이지 스크립트 예외 | C9 |
-| `b-overflow` | 다섯 폭에서 `document.documentElement.scrollWidth > innerWidth` | C6, FP §5 ⑤ |
+| `b-overflow` | 320과 다섯 폭에서 `document.documentElement.scrollWidth > innerWidth`. 320에서는 이것만 잰다(다른 측정까지 넓히면 실행 시간과 새 오판정이 늘어서) | C6, MB 기준 폭(최소 320), FP §5 ⑤ |
 | `b-overlap` | 다섯 폭에서 버튼·링크(`button`, `a[href]`)의 상자가, 조상도 자손도 아니고 바탕색이 있는 요소와 가로·세로 모두 8px 이상 겹침. 둘 다 일반 흐름(공통 조상까지 `absolute`·`fixed`·`sticky` 없음)일 때만 본다. 높이를 잘못 준 막대나 음수 여백이 버튼을 덮을 때 생긴다. 슬라이더 안과 일부러 띄운 요소(배지, 떠 있는 버튼)는 보지 않는다 | C6 |
 | `b-squeezed` | 다섯 폭에서 글자 12자 이상인 글 요소(`p`, `li`, `h1`~`h4`, `dd`, `dt`, `figcaption`, `blockquote`)가 글자 6개 폭보다 좁은 칸에서 5줄 이상으로 접힘. 격자 칸 지정이 다른 규칙에 덮여 카드가 좁아질 때 생기며 가로 넘침이 없어 `b-overflow`로는 보이지 않는다 | C6 |
 | `b-swiper` | `.swiper` 가운데 `swiper-initialized`가 아닌 것이 있음. 슬라이더가 없는 페이지는 통과(정적 검사 `swiper-dcl`과 같은 조건부 규칙이고, 직접 만든 슬라이더는 `swiper-dcl`이 잡는다) | C11, C5 |
