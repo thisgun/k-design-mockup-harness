@@ -193,7 +193,11 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 - **하단 고정 바의 안전 영역**: `padding-bottom: env(safe-area-inset-bottom)`을 더해 휴대폰의 홈 표시줄과 겹치지 않게 한다.
 - **표**: 값의 표는 실제 `<table>`로 만들고 `<caption>`(보이지 않게 하려면 `sr-only`)과 `<th scope="col|row">`를 둔다. 배치를 위한 표는 쓰지 않는다. 휴대폰 폭에서 열이 많으면 줄마다 카드로 바꾸거나 표를 감싼 상자만 가로로 넘기게 한다.
 - **탭**: `role="tablist"`, `role="tab"`(`aria-selected`, `aria-controls`), `role="tabpanel"`로 잇는다. 선택된 탭만 `tabindex="0"`이고 좌우 화살표로 옮긴다.
-- **아코디언**: 제목 요소(`h3` 등) 안의 `<button aria-expanded aria-controls>`로 만든다. 화살표 회전은 `prefers-reduced-motion`에서 끈다.
+- **아코디언**: 자주 묻는 질문처럼 내용을 접는 아코디언은 `<details>`와 `<summary>`로 만든다. 스크립트 없이 열리고 닫히며, 키보드·화면 읽기 프로그램 지원과 페이지 안 찾기(찾은 글이 든 칸이 저절로 열린다)를 브라우저가 맡는다. 스크립트가 꺼져도 내용이 HTML에 있어 빈 칸이 되지 않는다.
+  - 구역 제목(`h2`)은 목록 위에 두고, 질문은 `<summary>`의 글자로 둔다. 하나를 열면 나머지가 닫혀야 하면 같은 `name` 속성을 준다(`<details name="faq">`). 첫 질문을 열어 두려면 `open`을 단다.
+  - 기본 삼각형은 `summary { list-style: none; }`와 `summary::-webkit-details-marker { display: none; }`로 지우고, 화살표 아이콘(`aria-hidden="true"`)을 `details[open] summary svg { transform: rotate(180deg); }`로 돌린다. 화살표 회전은 `prefers-reduced-motion`에서 끈다. `<summary>` 높이는 터치 44px 이상이다.
+  - 높이를 애니메이션하지 않는다(열림은 순간 전환).
+  - 사이드메뉴의 2차 메뉴 펼침과, 폭에 따라 열림 상태가 바뀌는 휴대폰 꼬리 묶음은 `<details>`로 하지 않고 제목 요소 안의 `<button aria-expanded aria-controls>`로 만든다. `<details>`는 미디어 쿼리만으로 열림 상태를 바꿀 수 없고, 사이드메뉴는 대화상자 스크립트와 함께 움직이기 때문이다.
 - **카드 위 단추(터치 기기)**: 마우스가 없는 기기(`@media (hover: none)`)에서는 상품 사진 위 단추를 모서리의 담기 아이콘 하나(44px 원형, `aria-label`에 상품 이름)로 줄이고 빠른 보기는 뺀다. 44px 단추 둘을 늘 보이게 하면 좁은 카드에서 사진 아래쪽을 덮는다. 카드가 단추를 늘 보이게 정했어도 이 규칙이 이긴다.
 - **카드 목록**: `<ul>`과 `<li>`로 만든다(항목 수가 함께 읽힌다). 카드를 세로 flex로 두고 맨 아래 버튼에 `margin-top: auto`를 주어 줄마다 버튼 높이를 맞춘다. "자세히 보기"처럼 같은 글자의 버튼·링크가 여러 개면 `aria-label`에 대상 이름을 덧붙인다.
 - **슬라이더와 포커스**: 자동으로 넘어가는 슬라이더는 키보드 포커스가 그 안에 있는 동안에도 멈춘다(`focusin`에서 `autoplay.stop()`, `focusout`에서 사용자가 일시정지를 누르지 않았을 때만 `start()`).
