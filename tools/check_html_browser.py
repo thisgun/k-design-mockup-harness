@@ -110,18 +110,22 @@ OVERLAP_JS = """(() => {
 # 낱말 끊김: keep-all 이 걸린 글에서 낱말(공백으로 나눈 2~20자, 주소·경로 모양은 뺀다)의 글자 상자가 두 줄에 걸친 곳.
 # 칸이 낱말보다 좁거나(「38,00 / 0원」), 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」 — keep-all 이어도 꺾인다)이다.
 # 처음 화면에 숨은 탭 패널도 재는 동안만 펼쳤다가 되돌린다(탭을 누르면 보일 글이다).
+# 눈에만 감춘 글(클래스 없이 clip·1px 상자로 줄인 표 머리 등)은 화면 읽기 프로그램만 읽으므로 뺀다.
 WORD_BREAK_LIMIT = 12
 WORD_BREAK_JS = """(() => {
     const shown = [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => getComputedStyle(p).display === 'none')
       .map((p) => ({ p, hidden: p.hidden, style: p.getAttribute('style') }));
     shown.forEach(({ p }) => { p.hidden = false; p.style.setProperty('display', 'block', 'important'); });
     const found = []; const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const range = document.createRange();
+    const clipped = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n);
+      if (s.clip === 'rect(0px, 0px, 0px, 0px)' || s.clipPath === 'inset(50%%)') return true;
+      const b = n.getBoundingClientRect(); if (b.width <= 1 && b.height <= 1 && s.overflow !== 'visible') return true; } return false; };
     try {
     for (let node = walker.nextNode(); node && found.length < %d; node = walker.nextNode()) {
       const host = node.parentElement; if (!host) continue;
       const r = host.getBoundingClientRect(); const s = getComputedStyle(host);
       if (r.width <= 0 || r.height <= 0 || s.visibility === 'hidden' || s.display === 'none' || s.wordBreak !== 'keep-all'
-        || host.closest('.swiper, [aria-hidden="true"], .sr-only, script, style, textarea, template')) continue;
+        || host.closest('.swiper, [aria-hidden="true"], .sr-only, script, style, textarea, template') || clipped(host)) continue;
       for (const match of (node.nodeValue || '').matchAll(/\\S+/g)) {
         const word = match[0]; if (word.length < 2 || word.length > 20 || /[@:_-]|\\/\\//.test(word)) continue;
         range.setStart(node, match.index); range.setEnd(node, match.index + word.length);

@@ -708,6 +708,17 @@ def test_real_browser_mega_still_requires_a_panel_when_a_menu_leaves_the_page(tm
 
 
 @needs_browser
+def test_real_browser_word_break_skips_text_hidden_for_screen_readers_without_the_class(tmp_path):
+    # 휴대폰 요금표에서 표 머리를 클래스 없이 「눈에만 감추기」로 줄였다 — 1px 칸에서 꺾여도 화면에는 보이지 않는다
+    hidden = "position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)"
+    table = (f'<section><table><thead style="{hidden}"><tr><th>횟수·기간 안내</th><th>한 번 요금 계산</th></tr></thead>'
+             '<tbody><tr><td>8회</td><td>22,500원</td></tr></tbody></table></section>')
+    text = load("good.html").replace("</main>", table + "</main>", 1)
+
+    assert "b-word-break" not in browser_errors(tmp_path, text)
+
+
+@needs_browser
 @pytest.mark.parametrize("hide", ['hidden', 'style="display: none"'])
 def test_real_browser_word_break_also_measures_hidden_tab_panels(tmp_path, hide):
     # 탭은 한 번에 패널 하나만 보여 주므로, 처음 화면에 숨은 패널의 끊김도 재야 한다
