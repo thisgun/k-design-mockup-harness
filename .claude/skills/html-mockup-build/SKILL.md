@@ -25,13 +25,15 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 - 구현: 임계값 판정은 `IntersectionObserver`로 히어로 위 센티널 요소를 관찰한다. 스크롤 이벤트마다 코드가 도는 것을 피하려는 것이다. 센티널은 임계값 위치(띠 높이 등)에 둔다.
 - 높이 줄이기(100→70): 헤더 요소 자체에 `transform`을 걸지 않는다(자식 `position: fixed/absolute`의 기준이 바뀌어 메가메뉴 위치가 어긋난다). 배경 층(`::before`)을 `transform`으로 위로 밀어 줄어든 것처럼 보이게 하고, 메가메뉴·사이드메뉴가 쓰는 현재 헤더 하단 위치는 CSS 변수(`--header-bottom`)로 두어 상태에 따라 갱신한다. 헤더 요소는 100px 그대로 남으므로 아래 30px 투명 영역이 클릭을 가로챈다. 헤더에 `pointer-events: none`을 주고 로고·메뉴·아이콘 같은 자식에만 `pointer-events: auto`를 준다.
 - 숨김/표시(`menu-hide`)는 선택 사항이다(레퍼런스에 있을 때 구현하고, `html-from-prompt` 모드에서는 생략하고 알려도 된다). 구현한다면: 스크롤 방향은 IntersectionObserver로 알 수 없으므로, 이 한 가지에 한해 `requestAnimationFrame`으로 제한한 스크롤 핸들러를 허용한다. 아래로 스크롤하면 `menu-hide`(헤더 `transform: translateY(-100%)`)를 붙이고 위로 올리면 뗀다. 임계값 이전, 메가메뉴·사이드메뉴가 열린 동안에는 숨기지 않는다.
-- 색은 `--header-fg`, `--header-bg` 같은 토큰을 `is-scrolled`에서 덮어쓰는 방식으로 바꾼다. `transition`은 `background-color`, `color`만 쓴다. 높이를 줄이는 효과가 필요하면 `transform`으로 처리한다.
+- 색은 `--header-fg`, `--header-bg` 같은 토큰을 `is-scrolled`에서 덮어쓰는 방식으로 바꾼다. `transition`은 `background-color`, `color`와 스크롤 뒤에 생기는 아래 선·그림자(`border-color`, `box-shadow`, 또는 선·그림자를 그린 가상 요소의 `opacity`)에만 건다. 높이를 줄이는 효과가 필요하면 `transform`으로 처리한다.
 - 메뉴를 연 상태(모바일 서랍, 데스크톱 메가메뉴)에서는 히어로 위여도 항상 불투명 스타일을 쓴다. 투명 배경 위에 열린 메뉴가 읽히지 않기 때문이다.
 
 ## 메가메뉴 (데스크톱 메인메뉴)
 메인메뉴 항목에 마우스를 올리면 2차 메뉴가 헤더 아래 전체 폭 패널(메가메뉴)로 열린다. 한국 사이트의 카테고리 메뉴 관행이다. 마크업: 메인메뉴는 `nav > ul > li > button`이고 2차 메뉴가 있는 항목에 `data-mega`를 붙인다. 패널(`.mega`)은 **헤더의 직계 자식 하나**로 두고, 그 안에 항목별 `.mega__panel`을 겹쳐 둔다. 이유: 헤더 줄에 `transform`을 걸면 그 안의 `absolute` 패널 기준이 어긋나고, li마다 패널을 두면 항목 사이 이동 시 닫았다 열게 된다.
 
 **적용 범위**: 960px 이상이면서 `@media (hover: hover) and (pointer: fine)`일 때 hover로 연다. 터치 기기와 959px 이하에서는 메가메뉴 대신 탭으로 여닫거나 모바일 패널을 쓴다. 이유: hover가 없는 기기에서 hover 전용 메뉴는 열 수 없기 때문이다. 959px 이하에서는 `.mega`를 `display: none`으로 뺀다. 숨기기만(`opacity: 0`, `visibility: hidden`) 하면 데스크톱 폭으로 잡힌 패널이 자리를 차지해 375px에서 가로 넘침(b-overflow)이 난다.
+
+**한 페이지 랜딩 예외**: 메인메뉴가 4개 이하이고 모두 같은 페이지 구역(`href="#id"`)으로 바로 가는 링크면 메가메뉴를 두지 않는다. 메뉴를 누르면 그 구역으로 바로 가야 하는데, 판이 있으면 한 번 더 거치게 되기 때문이다. 959px 이하의 왼쪽 사이드메뉴는 그대로 둔다. 다른 페이지로 가는 메뉴가 하나라도 있거나 5개 이상이면 예외가 아니다. 브라우저 검사 `b-mega`가 같은 조건으로 통과시킨다.
 
 **패널 구성**: 컨테이너 최대폭에 맞추고, 2차 메뉴를 3~5열(열 제목 + 링크 목록)로 나눈다. 한쪽에 프로모션·기획전 영역(이미지 자리표시 + 문구)을 둘 수 있다. 명세서에 패널 높이·열 수·배경이 있으면 그 값을 따른다.
 
@@ -200,7 +202,7 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 - **글자 크기 하한**: 어떤 글자도 12px(0.75rem) 아래로 내리지 않는다(하한이다. 작은 글자의 권장값 13px은 「한글 타이포」). 하단 고정 바 링크, 배지, 캡션, 보조 문구도 같다. 크기를 키워 위계를 만들기 어려우면 색(회색 단계)과 굵기로 만든다. 크기는 `rem`으로 지정해 사용자의 글자 크기 설정을 따른다.
 - **브라우저 기본 부품의 다크 대응**: `:root { color-scheme: light dark; }`, `:root[data-theme="dark"] { color-scheme: dark; }`를 선언하고 `<head>`에 `<meta name="color-scheme" content="light dark">`를 둔다. 스크롤바, 펼친 선택 목록, 체크박스·라디오, 날짜 입력이 테마를 따르게 하며 체크·라디오에는 `accent-color`를 포인트색 토큰으로 준다. 직접 만든 드롭다운은 토큰으로 칠한다.
 - **화면 문구**: 버튼은 결과를 말하고(기능 이름만 쓰지 않는다), 오류는 해야 할 일을 말한다. 말투는 업종 표를 따른다(`references/writing.md`).
-- 모션은 `transform`, `opacity`, `clip-path`(스크롤 등장 연출의 클립 변형), `background-color`, `color`만 쓴다. `prefers-reduced-motion: reduce`에서는 전환을 끈다.
+- 모션은 `transform`, `opacity`, `clip-path`(스크롤 등장 연출의 클립 변형), `background-color`, `color`, 머리 아래 선·그림자(`border-color`, `box-shadow`)만 쓴다. `prefers-reduced-motion: reduce`에서는 전환을 끈다.
 - 외부 라이브러리는 Swiper 하나만 쓴다(위 「슬라이더」 절). 글꼴은 최대 두 가족, `font-display: swap`. 외부 이미지 핫링크는 쓰지 않는다.
 
 ## 만드는 순서와 점검

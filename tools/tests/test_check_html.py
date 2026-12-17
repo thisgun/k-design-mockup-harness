@@ -680,6 +680,36 @@ def test_real_browser_reduced_ignores_buttons_that_do_not_pause_a_slider(tmp_pat
     assert "b-reduced" not in browser_errors(tmp_path, text)
 
 
+def landing_nav(second_href: str) -> str:
+    text = load("good.html")
+    text = text.replace('<li><button type="button" data-mega="care" aria-controls="mega" aria-expanded="false">스킨케어</button></li>',
+                        '<li><a href="#care">스킨케어</a></li>', 1)
+    return text.replace('<li><button type="button" data-mega="body" aria-controls="mega" aria-expanded="false">바디</button></li>',
+                        f'<li><a href="{second_href}">바디</a></li>', 1)
+
+
+@needs_browser
+def test_real_browser_mega_passes_a_landing_menu_of_section_links(tmp_path):
+    # 한 페이지 랜딩: 메뉴 몇 개가 모두 같은 페이지 구역으로 바로 간다. 판을 한 번 더 거칠 필요가 없다
+    assert "b-mega" not in browser_errors(tmp_path, landing_nav("#body"))
+
+
+@needs_browser
+def test_real_browser_mega_still_requires_a_panel_when_a_menu_leaves_the_page(tmp_path):
+    assert "b-mega" in browser_errors(tmp_path, landing_nav("/body.html"))
+
+
+@needs_browser
+@pytest.mark.parametrize("hide", ['hidden', 'style="display: none"'])
+def test_real_browser_word_break_also_measures_hidden_tab_panels(tmp_path, hide):
+    # 탭은 한 번에 패널 하나만 보여 주므로, 처음 화면에 숨은 패널의 끊김도 재야 한다
+    panels = ('<section><div role="tabpanel">첫 패널</div>'
+              f'<div role="tabpanel" {hide}><div style="width: 40px"><p>좁은 칸에 갇혀 한 글자씩 줄이 바뀌는 설명</p></div></div></section>')
+    text = load("good.html").replace("</main>", panels + "</main>", 1)
+
+    assert "b-word-break" in browser_errors(tmp_path, text)
+
+
 @needs_browser
 def test_real_browser_reduced_still_catches_an_english_pause_button(tmp_path):
     text = load("good.html").replace('aria-label="자동 재생 일시정지"', 'aria-label="Pause autoplay"', 1)

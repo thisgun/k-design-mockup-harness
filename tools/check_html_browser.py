@@ -109,9 +109,14 @@ OVERLAP_JS = """(() => {
 
 # 낱말 끊김: keep-all 이 걸린 글에서 낱말(공백으로 나눈 2~20자, 주소·경로 모양은 뺀다)의 글자 상자가 두 줄에 걸친 곳.
 # 칸이 낱말보다 좁거나(「38,00 / 0원」), 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」 — keep-all 이어도 꺾인다)이다.
+# 처음 화면에 숨은 탭 패널도 재는 동안만 펼쳤다가 되돌린다(탭을 누르면 보일 글이다).
 WORD_BREAK_LIMIT = 12
 WORD_BREAK_JS = """(() => {
+    const shown = [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => getComputedStyle(p).display === 'none')
+      .map((p) => ({ p, hidden: p.hidden, style: p.getAttribute('style') }));
+    shown.forEach(({ p }) => { p.hidden = false; p.style.setProperty('display', 'block', 'important'); });
     const found = []; const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const range = document.createRange();
+    try {
     for (let node = walker.nextNode(); node && found.length < %d; node = walker.nextNode()) {
       const host = node.parentElement; if (!host) continue;
       const r = host.getBoundingClientRect(); const s = getComputedStyle(host);
@@ -124,6 +129,9 @@ WORD_BREAK_JS = """(() => {
         if (tops.size > 1) { const box = host.closest('[data-section], [id]');
           found.push(word + ' (' + ((box && (box.dataset.section || box.id)) || host.tagName.toLowerCase()) + ')'); break; }
       }
+    }
+    } finally {
+      shown.forEach(({ p, hidden, style }) => { p.hidden = hidden; if (style === null) p.removeAttribute('style'); else p.setAttribute('style', style); });
     }
     return [...new Set(found)].slice(0, 6);
   })()""" % WORD_BREAK_LIMIT
@@ -273,6 +281,12 @@ IS_DARK_JS = "() => document.documentElement.getAttribute('data-theme') === 'dar
 DIALOG_OPEN_JS = "() => !!document.querySelector('dialog[open]')"
 DIALOG_CLOSED_JS = "() => !document.querySelector('dialog[open]')"
 
+# 한 페이지 랜딩: 1440 에서 보이는 머리 nav 링크가 몇 개뿐이고 모두 같은 페이지 구역(#id)으로 바로 가면 메가메뉴를 두지 않는다.
+LANDING_NAV_MAX = 4
+LANDING_NAV_JS = """(() => {
+    const links = [...document.querySelectorAll('header nav a[href]')].filter((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    return links.length > 0 && links.length <= %d && links.every((a) => /^#[^#\\s]+$/.test(a.getAttribute('href')));
+  })()""" % LANDING_NAV_MAX
 MEGA_SELECTORS = ["header nav [data-mega]", "header [data-mega]", "header nav li > button[aria-controls]", "header nav [aria-haspopup]"]
 BURGER_SELECTORS = ["header [aria-controls][aria-expanded]", "[aria-controls][aria-expanded]"]
 THEME_SELECTORS = [
@@ -419,7 +433,10 @@ def check_mega(browser, url: str, errors: list):
     with opened(browser, url, DESKTOP, errors) as page:
         label = page.evaluate(MARK_JS, [MEGA_SELECTORS, "data-check-mega", False])
         if label is None:
-            return "1440에서 메가메뉴 트리거(header nav의 [data-mega] 또는 aria-controls 버튼)를 찾지 못했습니다.", []
+            if page.evaluate(LANDING_NAV_JS):
+                return None
+            return ("1440에서 메가메뉴 트리거(header nav의 [data-mega] 또는 aria-controls 버튼)를 찾지 못했습니다"
+                    f"(메뉴가 {LANDING_NAV_MAX}개 이하의 같은 페이지 구역 링크뿐인 한 페이지 랜딩만 메가메뉴 없이 통과합니다).", [])
         reachable = page.evaluate(MEGA_CLOSED_FOCUSABLE_JS)
         if reachable:
             return (f"닫힌 메가메뉴 판의 링크·버튼 {len(reachable)}개가 Tab 포커스와 클릭을 받습니다"
