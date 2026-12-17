@@ -756,6 +756,34 @@ def test_real_browser_images_allow_lazy_photo_in_a_slide_hidden_by_its_parent(tm
     assert "b-img" not in browser_errors(tmp_path, text)
 
 
+def overlap_page(panel_attr: str, hero_button: bool) -> str:
+    # 히어로(바탕색 있는 구역) 아래로 바로가기 판이 음수 여백으로 올라와 겹친다. 둘 다 일반 흐름이다
+    button = '<button type="button" style="margin-top: 150px">히어로 단추</button>' if hero_button else ""
+    return load("good.html").replace(
+        '<footer class="footer"',
+        f'<section style="height: 220px; background: #eee"><p>히어로 문구</p>{button}</section>'
+        f'<div{panel_attr} style="margin: -60px 40px 0; padding: 20px; background: #fff">'
+        '<a href="#best">바로가기</a></div>'
+        '<footer class="footer"', 1)
+
+
+@needs_browser
+def test_real_browser_overlap_reports_unmarked_panel_over_the_hero(tmp_path):
+    found = browser_errors(tmp_path, overlap_page("", hero_button=False))
+    assert "b-overlap" in found and "바로가기" in " ".join(found["b-overlap"][3])
+
+
+@needs_browser
+def test_real_browser_overlap_allows_panel_marked_as_intended(tmp_path):
+    assert "b-overlap" not in browser_errors(tmp_path, overlap_page(" data-overlap-ok", hero_button=False))
+
+
+@needs_browser
+def test_real_browser_overlap_still_reports_marked_panel_covering_a_hero_button(tmp_path):
+    found = browser_errors(tmp_path, overlap_page(" data-overlap-ok", hero_button=True))
+    assert "b-overlap" in found and "히어로 단추" in " ".join(found["b-overlap"][3])
+
+
 def browser_errors(tmp_path, text: str) -> dict:
     page = tmp_path / "variant.html"
     page.write_text(text, encoding="utf-8")

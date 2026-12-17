@@ -75,6 +75,8 @@ SQUEEZED_JS = """[...document.querySelectorAll('p, li, h1, h2, h3, h4, dd, dt, f
 # 겹쳤다면 높이를 잘못 준 막대나 음수 여백이 버튼을 덮은 것이다. 배지·떠 있는 버튼처럼 일부러 띄운 요소는 보지 않는다.
 # 슬라이더 안(변형·겹쳐 쌓기)과 등장 연출로 옮겨진 상태는 재지 않는다(연출의 이동과 전환을 잠깐 끄고 잰다.
 # 전환을 끄지 않으면 이동을 끈 직후에도 요소가 옮겨지는 중이라 옆 요소와 겹친 것으로 재진다).
+# data-overlap-ok 를 단 요소(히어로 위로 올라온 바로가기 판처럼 디자인이 정한 겹침) 안의 단추·링크는 그 요소 밖과의
+# 겹침을 세지 않는다. 그 판이 바깥의 단추를 덮는 것은 여전히 잡는다.
 OVERLAP_MIN_PX = 8
 OVERLAP_MAX_CONTROLS = 300
 OVERLAP_JS = """(() => {
@@ -97,8 +99,10 @@ OVERLAP_JS = """(() => {
     const found = [];
     for (const control of controls) {
       const c = control.getBoundingClientRect();
+      const intended = control.closest('[data-overlap-ok]');
       for (const [el, r] of blocks) {
         if (el === control || el.contains(control) || control.contains(el)) continue;
+        if (intended && !intended.contains(el)) continue;
         const w = Math.min(c.right, r.right) - Math.max(c.left, r.left);
         const h = Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top);
         if (w < %(min)d || h < %(min)d) continue;
