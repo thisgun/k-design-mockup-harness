@@ -18,7 +18,7 @@ sys.path.insert(0, str(EVALS))
 
 import run_eval as rv  # noqa: E402
 
-SCENARIO_IDS = ("p01-beauty-shop", "p03-dental", "p09-tax", "p12-garden", "p13-concert")
+SCENARIO_IDS = ("p01-beauty-shop", "p03-dental", "p09-tax", "p12-garden", "p13-concert", "p16-fitness-landing")
 
 
 def good_html() -> str:
@@ -193,7 +193,7 @@ class TestScenarios:
 
     @pytest.mark.parametrize("scenario_id, card", [
         ("p01-beauty-shop", "own-beauty-home"), ("p03-dental", None), ("p09-tax", "own-tax-home"),
-        ("p12-garden", "own-garden-home"), ("p13-concert", "own-event-concert-landing"),
+        ("p12-garden", "own-garden-home"), ("p13-concert", "own-event-concert-landing"), ("p16-fitness-landing", None),
     ])
     def test_expected_cards(self, scenario_id, card):
         scenario = rv.load_scenario(EVALS, scenario_id)
@@ -283,6 +283,34 @@ class TestRegexGrading:
         assert rv.grade_regex(grader, good_html()).status == rv.FAIL
         form = '<form><label><input type="checkbox" name="agree" required> 개인정보 수집에 동의합니다</label></form>'
         assert rv.grade_regex(grader, with_main_text(good_html(), form)).status == rv.PASS
+
+
+    def fitness_grader(self, grader_id: str) -> "rv.Grader":
+        return next(g for g in rv.load_scenario(EVALS, "p16-fitness-landing").graders if g.id == grader_id)
+
+    def test_real_fitness_industry_is_a_heading_in_industries(self):
+        industry = rv.load_scenario(EVALS, "p16-fitness-landing").industry
+        assert f"## {industry}\n" in (REPO / "references" / "industries.md").read_text(encoding="utf-8")
+
+    def test_real_fitness_ad_terms_grader(self):
+        grader = self.fitness_grader("no-fitness-ad-terms")
+        assert rv.grade_regex(grader, good_html()).status == rv.PASS
+        for phrase in ("전후 사진", "한 달에 5kg 감량", "체형 교정", "자세 교정", "허리 통증 완화", "재활 필라테스", "지역 1위", "최고의 강사"):
+            assert rv.grade_regex(grader, with_main_text(good_html(), f"<p>{phrase}</p>")).status == rv.FAIL, phrase
+        for phrase in ("수업 전후 10분 스트레칭", "5kg 덤벨", "체형에 맞춰 기구 높이를 맞춰요"):
+            assert rv.grade_regex(grader, with_main_text(good_html(), f"<p>{phrase}</p>")).status == rv.PASS, phrase
+
+    def test_real_fitness_no_mega_grader(self):
+        grader = self.fitness_grader("no-mega-panel")
+        assert rv.grade_regex(grader, good_html()).status == rv.FAIL  # 픽스처는 메가메뉴가 있는 쇼핑몰 머리다
+        landing = good_html().replace(' data-mega="care"', "").replace(' data-mega="body"', "").replace('class="mega"', 'class="panel"')
+        assert rv.grade_regex(grader, landing).status == rv.PASS
+
+    def test_real_fitness_faq_details_grader(self):
+        grader = self.fitness_grader("faq-details")
+        assert rv.grade_regex(grader, good_html()).status == rv.FAIL
+        faq = '<details name="faq"><summary>처음인데 괜찮아요?</summary><p>네, 체험 수업부터 시작해요.</p></details>'
+        assert rv.grade_regex(grader, with_main_text(good_html(), faq)).status == rv.PASS
 
 
 def tool_grader(tmp_path: Path, max_errors: int, max_warnings: int) -> "rv.Grader":

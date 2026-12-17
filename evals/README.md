@@ -24,6 +24,7 @@ evals/
 | `p09-tax` | P9 | `own-tax-home` | `no-exaggeration`(regex), `consult-flow`(llm) |
 | `p12-garden` | P12 | `own-garden-home` | `has-hours`·`has-fee`(regex), `hours-fee-near-top`(llm) |
 | `p13-concert` | P13 | `own-event-concert-landing` | `consent-checkbox`(regex), `event-essentials`(llm) |
+| `p16-fitness-landing` | P16 | 없음 | `no-fitness-ad-terms`·`no-mega-panel`·`faq-details`·`consent-checkbox`(regex), `fitness-landing-structure`(llm) |
 
 공통 채점 기준: `check-html`(tool), `first-screen`, `writing`, `ai-habits`, `card-fit`(모두 llm).
 
@@ -116,7 +117,7 @@ LLM 판정 파일: evals/results/judged-model-a-p03.json
 ## 모델 비교 방법
 
 **준비**
-- 시나리오: `p01-beauty-shop`(쇼핑몰), `p03-dental`(치과), `p09-tax`(세무), `p12-garden`(식물원), `p13-concert`(음악회). 프롬프트는 `evals/scenarios/<id>/prompt.md`에 있다.
+- 시나리오: `p01-beauty-shop`(쇼핑몰), `p03-dental`(치과), `p09-tax`(세무), `p12-garden`(식물원), `p13-concert`(음악회), `p16-fitness-landing`(운동 시설 랜딩). 프롬프트는 `evals/scenarios/<id>/prompt.md`에 있다.
 - Claude Code가 아닌 도구에서 시험하려면 먼저 하네스를 내보낸다. `--dry-run`으로 확인한 뒤 실행한다. 스킬 4개와 `references/`, `tools/`, `evals/`가 복사되고 경로가 바뀐다. 서브에이전트가 없는 도구에서는 `html-from-prompt`만 쓴다. 자세한 옵션과 한계는 `tools/EXPORT.md`를 본다.
   ```
   python tools/export_skills.py <빈 작업 폴더> --dry-run
