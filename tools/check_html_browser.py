@@ -46,6 +46,7 @@ BROWSER_CHECKS = {
     "b-word-break": BrowserCheck("낱말 하나가 두 줄로 끊김 375·960·1024·1100·1440(브라우저)", "C6, korean-typography 1절"),
     "b-contrast": BrowserCheck("글자와 바탕의 대비 4.5(큰 글자 3) 미만, 라이트 다섯 폭과 다크 1440(브라우저)", "C7"),
     "b-popup-offscreen": BrowserCheck("꼬리의 펼침 목록이 화면 밖으로 열림 375·1440(브라우저)", "C6, html-mockup-build 꼬리"),
+    "b-menu-switch": BrowserCheck("메뉴 전환 959 햄버거 → 960 가로 메뉴(브라우저)", "C4, C6, html-mockup-build 반응형(메뉴 전환 960px)"),
 }
 
 VISIBLE_JS = """const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
@@ -293,6 +294,22 @@ LANDING_NAV_JS = """(() => {
   })()""" % LANDING_NAV_MAX
 MEGA_SELECTORS = ["header nav [data-mega]", "header [data-mega]", "header nav li > button[aria-controls]", "header nav [aria-haspopup]"]
 BURGER_SELECTORS = ["header [aria-controls][aria-expanded]", "[aria-controls][aria-expanded]"]
+HEADER_BURGER_SELECTORS = BURGER_SELECTORS[:1]
+
+# 메뉴 전환 폭: 959 이하는 햄버거, 960 이상은 머리 nav 의 가로 메뉴. 햄버거는 959 에서 b-drawer 와 같은 기준으로 고르고,
+# 그 단추가 여는 사이드메뉴(aria-controls 대상)를 가리키는 머리 안 단추를 두 폭에서 센다. 전체 카테고리 단추([data-mega])는
+# 960 이상에서도 주 메뉴 옆에 남을 수 있어 햄버거로 세지 않는다.
+MENU_SWITCH = 960
+BURGER_TARGET_JS = "() => document.querySelector('[data-check-burger]').getAttribute('aria-controls')"
+MENU_SEEN_JS = """(target) => {
+  const seen = (el) => { const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight
+      && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }); };
+  const name = (el) => (el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30);
+  const opensDrawer = (el) => !!target && el.getAttribute('aria-controls') === target && !el.matches('[data-mega]');
+  const burgers = [...document.querySelectorAll('header [aria-controls]')].filter(opensDrawer).filter(seen).map(name);
+  const nav = [...document.querySelectorAll('header nav a[href], header nav button')].filter((el) => !opensDrawer(el)).filter(seen).map(name);
+  return { nav: [...new Set(nav)], burgers: [...new Set(burgers)] }; }"""
 THEME_SELECTORS = [
     "[data-theme-toggle]",
     "button[aria-label*='다크'], button[aria-label*='테마'], button[aria-label*='라이트'], button[aria-label*='dark' i], button[aria-label*='theme' i]",
@@ -409,6 +426,36 @@ def judge_swiper(survey: dict):
     """슬라이더가 없는 페이지는 통과한다. 규칙은 「슬라이더가 있으면 Swiper」이고, 직접 만든 슬라이더는 정적 검사 swiper-dcl 이 잡는다."""
     idle = group_by_width((w, name) for w, r in survey.items() for name in r.get("idle", []))
     return ("초기화되지 않은 .swiper가 있습니다(Swiper 로드 실패, 해시 오류, 초기화 순서 문제).", idle) if idle else None
+
+
+def judge_menu_switch(narrow: dict, wide: dict):
+    """narrow 는 959, wide 는 960 에서 본 머리: {"nav": 보이는 주메뉴 이름, "burgers": 보이는 사이드메뉴 햄버거 이름}."""
+    below, at = MENU_SWITCH - 1, MENU_SWITCH
+    problems = []
+    if not narrow["burgers"]:
+        left = f"가로 메뉴 {', '.join(narrow['nav'])}만 보입니다" if narrow["nav"] else "가로 메뉴도 없습니다"
+        problems.append(f"{below}px: 사이드메뉴를 여는 햄버거가 머리에 보이지 않습니다({left})")
+    if not wide["nav"]:
+        left = "햄버거만 보입니다" if wide["burgers"] else "햄버거도 숨어 메뉴가 없습니다"
+        problems.append(f"{at}px: 머리 nav 의 주메뉴(링크·메가메뉴 트리거)가 보이지 않습니다({left})")
+    if wide["burgers"]:
+        problems.append(f"{at}px: 사이드메뉴 햄버거 {', '.join(wide['burgers'])}가 아직 보입니다"
+                        "(전체 카테고리 단추라면 data-mega 를 붙이고 사이드메뉴가 아닌 판을 엽니다)")
+    if not problems:
+        return None
+    if any(not side["nav"] and not side["burgers"] for side in (narrow, wide)):
+        return f"가로 메뉴도 햄버거도 보이지 않아 메뉴가 하나도 없는 폭이 있습니다(메뉴 전환 폭은 {at}px).", problems
+    return f"머리 메뉴가 {at}px 에서 바뀌지 않습니다({below} 이하 햄버거, {at} 이상 가로 메뉴와 햄버거 숨김).", problems
+
+
+def check_menu_switch(browser, url: str, errors: list):
+    with opened(browser, url, MENU_SWITCH - 1, errors) as page:
+        found = page.evaluate(MARK_JS, [HEADER_BURGER_SELECTORS, "data-check-burger", True])
+        target = page.evaluate(BURGER_TARGET_JS) if found is not None else None
+        narrow = page.evaluate(MENU_SEEN_JS, target)
+    with opened(browser, url, MENU_SWITCH, errors) as page:
+        wide = page.evaluate(MENU_SEEN_JS, target)
+    return judge_menu_switch(narrow, wide)
 
 
 def scroll_to(page, y: int) -> None:
@@ -559,7 +606,8 @@ def run_all(browser, url: str) -> list:
         found += [(UNVERIFIED, key, f"페이지를 열지 못했습니다: {one_line(error)}", ())
                   for key in ("b-overflow", "b-overlap", "b-squeezed", "b-swiper", "b-word-break", "b-contrast")]
     for key, check in (("b-header", check_header), ("b-mega", check_mega), ("b-drawer", check_drawer),
-                       ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups)):
+                       ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups),
+                       ("b-menu-switch", check_menu_switch)):
         found += guarded(key, lambda check=check: check(browser, url, errors))
     unique = group_by_width(errors)
     if unique:

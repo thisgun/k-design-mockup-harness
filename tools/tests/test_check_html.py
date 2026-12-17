@@ -458,18 +458,18 @@ def test_split_selectors_ignores_commas_in_parentheses():
 def test_main_text_output_and_exit_code(capsys):
     assert ch.main([str(FIXTURES / "good.html")]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[-1] == "오류 0개, 주의 0개, 미검증 14개"
+    assert lines[-1] == "오류 0개, 주의 0개, 미검증 15개"
 
 
 def test_main_json_output(capsys):
     assert ch.main([str(FIXTURES / "bad-external.html"), "--json"]) == 1
     first, last = capsys.readouterr().out.strip().splitlines()
     payload = json.loads(first)
-    assert payload["errors"] == 3 and payload["unverified"] == 14
+    assert payload["errors"] == 3 and payload["unverified"] == 15
     assert len(next(item for item in payload["findings"] if item["key"] == "external")["details"]) == 11
     # 스킵 링크·meta description·color-scheme이 없어 주의가 3개, word-break: keep-all이 없어(새 타이포 검사) 1개,
     # 머리의 테마 구성(theme-meta)이 없어 1개 늘었다
-    assert last == "오류 3개, 주의 8개, 미검증 14개"
+    assert last == "오류 3개, 주의 8개, 미검증 15개"
 
 
 def test_main_truncates_long_detail_lists(capsys):
@@ -525,7 +525,7 @@ def test_command_line_end_to_end():
     # 슬라이더가 없는 페이지는 Swiper 주의(swiper-dcl)를 받지 않는다. 주의 7개는 테마 초기화, 다크 토글, 스킵 링크,
     # meta description, color-scheme, 사이드메뉴, 새 타이포 검사의 keep-all(이 픽스처 CSS에 word-break: keep-all이 없다),
     # 그리고 머리의 테마 구성(theme-meta).
-    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 8개, 미검증 14개"
+    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 8개, 미검증 15개"
 
 
 def test_title_and_basis_fallback():
@@ -594,6 +594,33 @@ def test_footer_popups_opening_off_the_screen_are_reported_per_width():
     assert cb.judge_popups({1440: [], 375: []}) is None
 
 
+def test_menu_switch_passes_burger_at_959_and_horizontal_menu_at_960():
+    narrow = {"nav": [], "burgers": ["전체 메뉴 열기"]}
+    wide = {"nav": ["스킨케어", "바디"], "burgers": []}
+    assert cb.judge_menu_switch(narrow, wide) is None
+
+
+def test_menu_switch_reports_a_width_with_no_menu_at_all():
+    # 가로 메뉴는 1024 에서야 나오는데 햄버거는 960 부터 숨었다 — 960~1023 에 메뉴가 없다
+    narrow = {"nav": [], "burgers": ["전체 메뉴 열기"]}
+    wide = {"nav": [], "burgers": []}
+
+    message, details = cb.judge_menu_switch(narrow, wide)
+
+    assert "메뉴가 하나도" in message
+    assert len(details) == 1 and details[0].startswith("960px")
+
+
+def test_menu_switch_reports_burger_missing_at_959_and_still_shown_at_960():
+    narrow = {"nav": ["스킨케어"], "burgers": []}
+    wide = {"nav": ["스킨케어"], "burgers": ["전체 메뉴 열기"]}
+
+    message, details = cb.judge_menu_switch(narrow, wide)
+
+    assert "메뉴가 하나도" not in message
+    assert [d[:5] for d in details] == ["959px", "960px"]
+
+
 def test_browser_helpers():
     assert cb.backdrop_point({"left": 0, "right": 300, "width": 375, "height": 800}) == (337.5, 400)
     assert cb.backdrop_point({"left": 100, "right": 375, "width": 375, "height": 800}) == (50, 400)
@@ -631,6 +658,7 @@ def test_real_browser_catches_broken_copy(tmp_path):
                                    '<button type="button">막대에 덮인 버튼</button></div>'
                                    '<footer class="footer"'),
         ("sha384-TmUUNA9gRm9", "sha384-XXXXNA9gRm9"),
+        ("@media (min-width: 960px) {\n  .gnb { display: block; }", "@media (min-width: 1024px) { .gnb { display: block; } }\n@media (min-width: 960px) {"),
         # 흐린 글(대비)과, 꼬리에서 아래로 열려 화면 밖으로 나가는 목록(꼬리 펼침)
         ('data-section="footer">', 'data-section="footer"><p style="color: #d4d4d4">흐린 안내 문장입니다</p>'
                                    '<div style="position: relative"><button type="button" aria-expanded="false" '
@@ -677,6 +705,36 @@ def test_real_browser_drawer_picks_menu_button_when_search_dialog_button_comes_f
     text = text.replace('<dialog class="drawer drawer--left" id="menu"', '<dialog id="search" aria-label="검색"></dialog>\n<dialog class="drawer drawer--left" id="menu"', 1)
 
     assert "b-drawer" not in browser_errors(tmp_path, text)
+
+
+@needs_browser
+def test_real_browser_menu_switch_catches_a_gap_with_no_menu(tmp_path):
+    # 햄버거는 960 부터 숨는데 가로 메뉴는 1024 에서야 보인다
+    text = mutate("@media (min-width: 960px) {\n  .gnb { display: block; }",
+                  "@media (min-width: 1024px) { .gnb { display: block; } }\n@media (min-width: 960px) {")
+
+    found = browser_errors(tmp_path, text)
+
+    assert "b-menu-switch" in found and "메뉴가 하나도" in found["b-menu-switch"][2]
+
+
+@needs_browser
+def test_real_browser_menu_switch_catches_a_burger_left_on_the_desktop(tmp_path):
+    text = mutate("  .only-narrow { display: none; }\n", "")
+
+    found = browser_errors(tmp_path, text)
+
+    assert "b-menu-switch" in found and "전체 메뉴 열기" in " ".join(found["b-menu-switch"][3])
+
+
+@needs_browser
+def test_real_browser_menu_switch_allows_an_all_categories_button_beside_the_menu(tmp_path):
+    # 카드가 정한 전체 카테고리 단추는 960 이상에서도 주 메뉴 옆에 남는다(사이드메뉴가 아니라 판을 연다)
+    text = mutate('<nav class="gnb" aria-label="주 메뉴">',
+                  '<button class="icon-btn" type="button" data-mega="all" aria-controls="mega" aria-expanded="false" '
+                  'aria-label="전체 카테고리 메뉴">전체</button><nav class="gnb" aria-label="주 메뉴">')
+
+    assert "b-menu-switch" not in browser_errors(tmp_path, text)
 
 
 @needs_browser
