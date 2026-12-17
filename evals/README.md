@@ -133,7 +133,7 @@ LLM 판정 파일: evals/results/judged-model-a-p03.json
    ```
    python evals/run_eval.py p03-dental evals/results/model-a-p03-dental-1.html evals/results/model-a-p03-dental-2.html evals/results/model-a-p03-dental-3.html --browser --json --judge-out evals/results/judge-model-a-p03.md
    ```
-3. `--judge-out` 파일을 판정자(사람 또는 판정용 LLM)에게 주고 JSON 답을 받아 `evals/results/judged-{모델}-{시나리오id}.json`으로 저장한다. 같은 판정자를 모든 모델에 쓴다. 결과를 만든 모델과 같은 모델에게 판정을 맡기면 자기 결과에 후할 수 있으므로 피한다.
+3. `--judge-out` 파일을 판정자(사람 또는 판정용 LLM)에게 주고 JSON 답을 받아 `evals/results/judged-{모델}-{시나리오id}.json`으로 저장한다. 같은 판정자를 모든 모델에 쓴다. 결과를 만든 모델과 같은 모델에게 판정을 맡기면 자기 결과에 후할 수 있으므로 피한다. 부득이 같은 모델이 판정했으면 판정 파일 이름에 `-self`를 붙이고(`judged-{모델}-{시나리오id}-self.json`), 비교 기록에 「판정: 같은 모델」로 적어 다른 모델의 판정과 나란히 놓지 않는다.
 4. 같은 파일 목록(같은 순서)에 `--judgments evals/results/judged-{모델}-{시나리오id}.json`을 붙여 다시 돌린다. 코드 판정과 llm 판정이 한 표로 나온다.
 5. 기준마다 통과율(JSON의 `graders[].pass_rate`)을 모델별로 나란히 적는다. 한 번의 실행이 아니라 통과율을 보는 이유: 같은 프롬프트라도 결과가 매번 달라서, 한 번 통과는 우연일 수 있기 때문이다. 가중 점수는 `weight`로 가중 평균한 값이다(`weighted_code_score`는 코드 판정 기준만, `weighted_score`는 llm 판정까지).
 6. regex 기준이 실패하면 세부 목록의 앞뒤 문맥을 보고 오탐인지 확인한다(아래 한계).
