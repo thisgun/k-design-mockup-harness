@@ -47,7 +47,11 @@ BROWSER_CHECKS = {
     "b-contrast": BrowserCheck("글자와 바탕의 대비 4.5(큰 글자 3) 미만, 라이트 다섯 폭과 다크 1440(브라우저)", "C7"),
     "b-popup-offscreen": BrowserCheck("꼬리의 펼침 목록이 화면 밖으로 열림 375·1440(브라우저)", "C6, html-mockup-build 꼬리"),
     "b-menu-switch": BrowserCheck("메뉴 전환 959 햄버거 → 960 가로 메뉴(브라우저)", "C4, C6, html-mockup-build 반응형(메뉴 전환 960px)"),
+    "b-img": BrowserCheck("사진 파일·크기 속성·지연 로딩 375·1440(브라우저)", "references/photos.md"),
 }
+# 첫 화면 높이의 이 배수보다 아래에서 시작하는 사진은 지연 로딩해야 한다. 바로 아래 사진은 곧 보이므로 봐준다.
+LAZY_BELOW_SCREENS = 1.5
+PHOTO_PROBE_MS = 4000
 
 VISIBLE_JS = """const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
   return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity) > 0.05; };"""
@@ -300,7 +304,25 @@ HEADER_BURGER_SELECTORS = BURGER_SELECTORS[:1]
 # 그 단추가 여는 사이드메뉴(aria-controls 대상)를 가리키는 머리 안 단추를 두 폭에서 센다. 전체 카테고리 단추([data-mega])는
 # 960 이상에서도 주 메뉴 옆에 남을 수 있어 햄버거로 세지 않는다.
 MENU_SWITCH = 960
-BURGER_TARGET_JS = "() => document.querySelector('[data-check-burger]').getAttribute('aria-controls')"
+# 사진마다 파일을 따로 불러 깨졌는지 본다. 지연 로딩이라 아직 받지 않은 사진도 같은 방법으로 잡는다.
+IMAGES_JS = """async ([probeMs, belowScreens]) => {
+  const probe = (src) => new Promise((done) => { const im = new Image();
+    const timer = setTimeout(() => done(true), probeMs);
+    im.onload = () => { clearTimeout(timer); done(true); }; im.onerror = () => { clearTimeout(timer); done(false); }; im.src = src; });
+  const H = innerHeight, W = innerWidth;
+  return Promise.all([...document.images].map(async (img) => {
+    const src = img.getAttribute('src') || '';
+    const r = img.getBoundingClientRect();
+    const shown = r.width > 0 && r.height > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const name = src.startsWith('data:') ? '(data: 그림)' : (src.split('/').pop() || '(src 없음)').slice(0, 60);
+    return { name, broken: src ? !(await probe(img.src)) : false,
+      sized: img.hasAttribute('width') && img.hasAttribute('height'), lazy: img.loading === 'lazy',
+      inFirst: shown && r.top < H && r.bottom > 0 && r.left < W && r.right > 0,
+      belowFold: shown && r.top + scrollY >= H * belowScreens };
+  }));
+}"""
+
+BURGER_TARGET_JS ="() => document.querySelector('[data-check-burger]').getAttribute('aria-controls')"
 MENU_SEEN_JS = """(target) => {
   const seen = (el) => { const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight
@@ -446,6 +468,31 @@ def judge_menu_switch(narrow: dict, wide: dict):
     if any(not side["nav"] and not side["burgers"] for side in (narrow, wide)):
         return f"가로 메뉴도 햄버거도 보이지 않아 메뉴가 하나도 없는 폭이 있습니다(메뉴 전환 폭은 {at}px).", problems
     return f"머리 메뉴가 {at}px 에서 바뀌지 않습니다({below} 이하 햄버거, {at} 이상 가로 메뉴와 햄버거 숨김).", problems
+
+
+IMAGE_PROBLEMS = (
+    (lambda p: p["broken"], "사진 파일을 불러오지 못했습니다(경로·파일 이름 확인)"),
+    (lambda p: not p["sized"], "width·height 속성이 없습니다(사진이 뜰 때 아래 글이 밀립니다)"),
+    (lambda p: p["inFirst"] and p["lazy"], "첫 화면에 보이는데 loading=\"lazy\"라 늦게 뜹니다"),
+    (lambda p: p["belowFold"] and not p["lazy"], "첫 화면 아래인데 loading=\"lazy\"가 없습니다"),
+)
+
+
+def judge_images(results: dict):
+    """results 는 폭마다 사진 목록: {"name", "broken", "sized", "lazy", "inFirst", "belowFold"}."""
+    found = group_by_width((w, f"{p['name']}: {text}") for w, photos in results.items()
+                           for p in photos for is_problem, text in IMAGE_PROBLEMS if is_problem(p))
+    if not found:
+        return None
+    return f"사진 {len(found)}곳에 문제가 있습니다(깨진 파일, 크기 속성, 지연 로딩. references/photos.md).", found
+
+
+def check_images(browser, url: str, errors: list):
+    results = {}
+    for width in (MOBILE, DESKTOP):
+        with opened(browser, url, width, errors) as page:
+            results[width] = page.evaluate(IMAGES_JS, [PHOTO_PROBE_MS, LAZY_BELOW_SCREENS])
+    return judge_images(results)
 
 
 def check_menu_switch(browser, url: str, errors: list):
@@ -607,7 +654,7 @@ def run_all(browser, url: str) -> list:
                   for key in ("b-overflow", "b-overlap", "b-squeezed", "b-swiper", "b-word-break", "b-contrast")]
     for key, check in (("b-header", check_header), ("b-mega", check_mega), ("b-drawer", check_drawer),
                        ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups),
-                       ("b-menu-switch", check_menu_switch)):
+                       ("b-menu-switch", check_menu_switch), ("b-img", check_images)):
         found += guarded(key, lambda check=check: check(browser, url, errors))
     unique = group_by_width(errors)
     if unique:

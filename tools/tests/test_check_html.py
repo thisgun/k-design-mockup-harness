@@ -22,6 +22,9 @@ import check_html as ch  # noqa: E402
 import check_html_browser as cb  # noqa: E402
 import check_html_css as cc  # noqa: E402
 
+# --browser 없이 돌리면 브라우저 항목 전부와 금지 단어(--forbid-file 없음) 하나가 미검증으로 남는다
+NO_BROWSER_UNVERIFIED = len(cb.BROWSER_CHECKS) + 1
+
 
 def load(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
@@ -458,18 +461,18 @@ def test_split_selectors_ignores_commas_in_parentheses():
 def test_main_text_output_and_exit_code(capsys):
     assert ch.main([str(FIXTURES / "good.html")]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[-1] == "오류 0개, 주의 0개, 미검증 15개"
+    assert lines[-1] == f"오류 0개, 주의 0개, 미검증 {NO_BROWSER_UNVERIFIED}개"
 
 
 def test_main_json_output(capsys):
     assert ch.main([str(FIXTURES / "bad-external.html"), "--json"]) == 1
     first, last = capsys.readouterr().out.strip().splitlines()
     payload = json.loads(first)
-    assert payload["errors"] == 3 and payload["unverified"] == 15
+    assert payload["errors"] == 3 and payload["unverified"] == NO_BROWSER_UNVERIFIED
     assert len(next(item for item in payload["findings"] if item["key"] == "external")["details"]) == 11
     # 스킵 링크·meta description·color-scheme이 없어 주의가 3개, word-break: keep-all이 없어(새 타이포 검사) 1개,
     # 머리의 테마 구성(theme-meta)이 없어 1개 늘었다
-    assert last == "오류 3개, 주의 8개, 미검증 15개"
+    assert last == f"오류 3개, 주의 8개, 미검증 {NO_BROWSER_UNVERIFIED}개"
 
 
 def test_main_truncates_long_detail_lists(capsys):
@@ -525,7 +528,7 @@ def test_command_line_end_to_end():
     # 슬라이더가 없는 페이지는 Swiper 주의(swiper-dcl)를 받지 않는다. 주의 7개는 테마 초기화, 다크 토글, 스킵 링크,
     # meta description, color-scheme, 사이드메뉴, 새 타이포 검사의 keep-all(이 픽스처 CSS에 word-break: keep-all이 없다),
     # 그리고 머리의 테마 구성(theme-meta).
-    assert result.stdout.strip().splitlines()[-1] == "오류 8개, 주의 8개, 미검증 15개"
+    assert result.stdout.strip().splitlines()[-1] == f"오류 8개, 주의 8개, 미검증 {NO_BROWSER_UNVERIFIED}개"
 
 
 def test_title_and_basis_fallback():
@@ -621,6 +624,39 @@ def test_menu_switch_reports_burger_missing_at_959_and_still_shown_at_960():
     assert [d[:5] for d in details] == ["959px", "960px"]
 
 
+def photo(name: str, **flags) -> dict:
+    base = {"name": name, "broken": False, "sized": True, "lazy": True, "inFirst": False, "belowFold": True}
+    return {**base, **flags}
+
+
+def test_images_pass_when_sized_loaded_and_lazy_only_below_the_first_screen():
+    hero = photo("hero-1.jpg", lazy=False, inFirst=True, belowFold=False)
+    card = photo("p-tart.jpg")
+    assert cb.judge_images({1440: [hero, card], 375: [hero, card]}) is None
+    assert cb.judge_images({1440: [], 375: []}) is None
+
+
+def test_images_report_broken_file_and_missing_size_once_across_widths():
+    missing = photo("p-tarte.jpg", broken=True, sized=False)
+
+    message, details = cb.judge_images({1440: [missing], 375: [missing]})
+
+    assert "사진" in message
+    assert any("p-tarte.jpg" in d and "불러오지 못했" in d and "(375·1440px)" in d for d in details)
+    assert any("p-tarte.jpg" in d and "width·height" in d for d in details)
+    assert len(details) == 2
+
+
+def test_images_report_lazy_hero_and_eager_photo_below_the_first_screen():
+    lazy_hero = photo("hero-1.jpg", lazy=True, inFirst=True, belowFold=False)
+    eager_card = photo("p-cookie.jpg", lazy=False)
+
+    _, details = cb.judge_images({1440: [lazy_hero, eager_card], 375: []})
+
+    assert any("hero-1.jpg" in d and "첫 화면에 보이는데" in d for d in details)
+    assert any("p-cookie.jpg" in d and "첫 화면 아래인데" in d for d in details)
+
+
 def test_browser_helpers():
     assert cb.backdrop_point({"left": 0, "right": 300, "width": 375, "height": 800}) == (337.5, 400)
     assert cb.backdrop_point({"left": 100, "right": 375, "width": 375, "height": 800}) == (50, 400)
@@ -664,7 +700,9 @@ def test_real_browser_catches_broken_copy(tmp_path):
                                    '<div style="position: relative"><button type="button" aria-expanded="false" '
                                    'onclick="this.nextElementSibling.hidden = !this.nextElementSibling.hidden">패밀리 사이트</button>'
                                    '<ul hidden style="position: absolute; top: 100%; left: 0; width: 200px; height: 300px; margin: 0; '
-                                   'background: #fff"><li>관련 사이트</li></ul></div>'),
+                                   'background: #fff"><li>관련 사이트</li></ul></div>'
+                                   # 파일 이름이 틀린 사진(사진)
+                                   '<img src="img/no-such-photo.jpg" alt="" loading="lazy" width="60" height="60">'),
     ]
     text = load("good.html")
     for old, new in swaps:
@@ -688,6 +726,34 @@ def test_real_browser_catches_closed_mega_panel_that_still_takes_focus(tmp_path)
     mega = [r for r in results if r[1] == "b-mega"]
     assert len(mega) == 1 and mega[0][0] == cb.ERROR
     assert "포커스" in mega[0][2] and "토너" in mega[0][3]
+
+
+@needs_browser
+def test_real_browser_images_catch_lazy_hero_eager_card_missing_size_and_missing_file(tmp_path):
+    dot = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/%3E"
+    text = load("good.html").replace(
+        '<main', f'<img src="{dot}" alt="" loading="lazy" width="1200" height="400" style="display:block;width:100%;height:auto">'
+                 '<main', 1)
+    text = text.replace(
+        '<footer class="footer"', f'<img src="{dot}" alt="" style="display:block;width:200px;height:200px">'
+                                  '<img src="img/no-such-photo.jpg" alt="" loading="lazy" width="60" height="60">'
+                                  '<footer class="footer"', 1)
+
+    details = " ".join(browser_errors(tmp_path, text)["b-img"][3])
+
+    assert "첫 화면에 보이는데" in details and "첫 화면 아래인데" in details
+    assert "width·height" in details and "no-such-photo.jpg" in details
+
+
+@needs_browser
+def test_real_browser_images_allow_lazy_photo_in_a_slide_hidden_by_its_parent(tmp_path):
+    # 넘기기 전 슬라이드는 부모가 투명하게 숨긴다. 그 사진은 첫 화면 자리에 있어도 지연 로딩이 맞다
+    dot = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/%3E"
+    text = load("good.html").replace(
+        '<main', f'<div style="opacity: 0; position: absolute; top: 0; left: 0">'
+                 f'<img src="{dot}" alt="" loading="lazy" width="400" height="300"></div><main', 1)
+
+    assert "b-img" not in browser_errors(tmp_path, text)
 
 
 def browser_errors(tmp_path, text: str) -> dict:
