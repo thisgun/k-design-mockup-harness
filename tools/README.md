@@ -83,7 +83,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `meta-description`(주의) | 내용이 있는 `<meta name="description">`이 없음 | FP `<head>` 구성 |
 | `color-scheme`(주의) | `<style>` 어디에도 `color-scheme:` 선언이 없음(다크에서 스크롤바·선택 상자·체크가 밝게 남음) | C7, MB 다크모드 |
 | `theme-meta` | 머리에 `<meta name="color-scheme" content="light dark">`(light·dark 둘 다), `media`에 `prefers-color-scheme: light`·`dark`가 각각 붙은 `<meta name="theme-color">`, `@media (prefers-color-scheme: dark)` 안에서 `:root` 계열 선택자로 `--` 토큰을 다시 정의한 규칙 가운데 빠진 것을 세부에 나열한다. JS가 꺼진 다크 사용자의 라이트 화면과 어긋난 주소창 색을 막는다 | FP `<head>` 구성·테마 초기화, MB 다크모드 |
-| `small-text`(주의) | `font-size`가 숫자 하나로 12px(0.75rem) 미만. `var()`·`clamp()`·0은 판정하지 않음 | MB 접근성·성능(글자 크기 하한) |
+| `small-text`(주의) | `font-size`가 숫자 하나로 12px(0.75rem) 미만. `var()`·`clamp()`·0은 판정하지 않음. `em`은 부모 크기를 몰라 16px 기준으로 세고, 그 상세 줄에 그렇게 셌다는 것과 `rem`으로 두라는 말을 붙인다(큰 숫자 옆 단위처럼 부모가 크면 실제로는 더 크다) | MB 접근성·성능(글자 크기 하한) |
 | `autoplay-pause` | `autoplay:`(false 제외)가 있는데 `autoplay.stop/start/pause/resume(` 호출도, 정지·재생·pause·play가 들어간 버튼 속성도 없음. 또는 `pause()/resume()`만 씀 | C10, MB 슬라이더(stop/start 이유) |
 | `data-section` | `data-section` 속성이 하나도 없음 | FP, MB 만드는 순서와 점검 |
 | `dialog-drawer` | `<dialog>` 요소나 `showModal(` 호출이 없음 | C6, MB 모바일 사이드메뉴 |

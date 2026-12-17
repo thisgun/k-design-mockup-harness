@@ -264,6 +264,14 @@ def test_text_smaller_than_12px_is_warning():
         assert any("행 .a" in line for line in details(found, "small-text")), rule
 
 
+def test_small_text_in_em_says_it_assumed_16px_and_points_to_rem():
+    # 큰 숫자 옆 단위처럼 부모가 크면 .32em 도 실제로는 크다. 정적 검사는 부모를 모르니 그 사실과 문서의 해결을 함께 알린다
+    em_line = details(static(with_css(".unit { font-size: .32em; }")), "small-text")
+    px_line = details(static(with_css(".a { font-size: 11px; }")), "small-text")
+    assert any("16px 기준" in line and "rem" in line for line in em_line)
+    assert not any("16px 기준" in line for line in px_line)
+
+
 def test_text_of_12px_or_more_and_dynamic_sizes_pass():
     for rule in (
         ".a { font-size: 12px; }", ".a { font-size: 0.75rem; }", ".a { font-size: 16px; }", ".a { font-size: var(--fs-small); }",

@@ -542,13 +542,18 @@ def is_small_size(value: str) -> bool:
     return size is not None and 0 < size < MIN_FONT_PX
 
 
+EM_UNIT = re.compile(r"\d\s*em\b", re.IGNORECASE)
+EM_NOTE = " (em 은 부모 크기를 몰라 16px 기준으로 셌습니다. 부모가 크면 실제로는 더 큽니다. 크기는 rem 으로 둡니다)"
+
+
 def check_small_text(doc: Document) -> list:
     hits = []
     for block, masked, top_decls, rules in style_rules(doc):
         pairs = [("(규칙 밖)", decl) for decl in top_decls] + list(iter_value_declarations(rules))
         for selector, decl in pairs:
             if decl.prop == "font-size" and is_small_size(decl.value):
-                hits.append(f"{block.line + line_of(masked, decl.offset) - 1}행 {selector[:50]} → {decl.value.strip()}")
+                note = EM_NOTE if EM_UNIT.search(decl.value) else ""
+                hits.append(f"{block.line + line_of(masked, decl.offset) - 1}행 {selector[:50]} → {decl.value.strip()}{note}")
     return finding("small-text", f"12px 미만 글자가 {len(hits)}곳 있습니다(읽기 어렵고 접근성 기준에 걸립니다).", hits) if hits else []
 
 
