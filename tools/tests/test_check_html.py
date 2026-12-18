@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -625,8 +626,18 @@ def test_menu_switch_reports_burger_missing_at_959_and_still_shown_at_960():
 
 
 def photo(name: str, **flags) -> dict:
-    base = {"name": name, "broken": False, "sized": True, "lazy": True, "inFirst": False, "belowFold": True}
+    base = {"name": name, "broken": False, "sized": True, "lazy": True, "inFirst": False, "belowFold": True, "repeat": False}
     return {**base, **flags}
+
+
+def test_images_report_the_same_photo_twice_in_one_row_once_across_widths():
+    twice = photo("p-financier.jpg", repeat=True)
+
+    message, details = cb.judge_images({1440: [twice, twice], 375: [twice, twice]})
+
+    assert "사진" in message
+    assert details == [d for d in details if "p-financier.jpg" in d and "같은 줄" in d and "(375·1440px)" in d]
+    assert len(details) == 1
 
 
 def test_images_pass_when_sized_loaded_and_lazy_only_below_the_first_screen():
@@ -752,6 +763,37 @@ def test_real_browser_images_allow_lazy_photo_in_a_slide_hidden_by_its_parent(tm
     text = load("good.html").replace(
         '<main', f'<div style="opacity: 0; position: absolute; top: 0; left: 0">'
                  f'<img src="{dot}" alt="" loading="lazy" width="400" height="300"></div><main', 1)
+
+    assert "b-img" not in browser_errors(tmp_path, text)
+
+
+PIXEL_GIF = base64.b64decode("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==")
+
+
+def row_page(tmp_path, rows: str) -> str:
+    """사진 파일 둘(a.png, b.png — 판정은 주소로 하니 내용은 같은 1×1 그림)을 두고 꼬리 바로 앞에 rows 를 넣은 good.html."""
+    for name in ("a.png", "b.png"):
+        (tmp_path / name).write_bytes(PIXEL_GIF)
+    return load("good.html").replace('<footer class="footer"', rows + '<footer class="footer"', 1)
+
+
+def card(src: str) -> str:
+    return f'<li><img src="{src}" alt="" loading="lazy" width="80" height="80"><p>상품</p></li>'
+
+
+@needs_browser
+def test_real_browser_images_catch_the_same_photo_twice_in_one_row(tmp_path):
+    text = row_page(tmp_path, f'<section><ul style="display:flex">{card("a.png")}{card("b.png")}{card("a.png")}</ul></section>')
+
+    details = " ".join(browser_errors(tmp_path, text)["b-img"][3])
+
+    assert "a.png" in details and "같은 줄" in details
+    assert "b.png" not in details
+
+
+@needs_browser
+def test_real_browser_images_allow_the_same_photo_in_different_sections(tmp_path):
+    text = row_page(tmp_path, f'<section><ul>{card("a.png")}</ul></section><section><ul>{card("a.png")}{card("b.png")}</ul></section>')
 
     assert "b-img" not in browser_errors(tmp_path, text)
 

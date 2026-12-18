@@ -309,17 +309,39 @@ HEADER_BURGER_SELECTORS = BURGER_SELECTORS[:1]
 # 960 이상에서도 주 메뉴 옆에 남을 수 있어 햄버거로 세지 않는다.
 MENU_SWITCH = 960
 # 사진마다 파일을 따로 불러 깨졌는지 본다. 지연 로딩이라 아직 받지 않은 사진도 같은 방법으로 잡는다.
+# 같은 줄 판정: 사진에서 위로 올라가며 사진이 든 형제가 처음 생기는 부모를 그 사진의 줄(목록·격자)로, 형제를 카드로 본다.
+# 구역(section·main·머리·꼬리·nav·aside·dialog)을 넘어 올라가지 않으니 구역이 다른 같은 사진은 세지 않는다.
+# data: 그림(자리 표시)과 슬라이더가 복제한 슬라이드는 뺀다.
 IMAGES_JS = """async ([probeMs, belowScreens]) => {
   const probe = (src) => new Promise((done) => { const im = new Image();
     const timer = setTimeout(() => done(true), probeMs);
     im.onload = () => { clearTimeout(timer); done(true); }; im.onerror = () => { clearTimeout(timer); done(false); }; im.src = src; });
   const H = innerHeight, W = innerWidth;
+  const BOUNDARY = 'section, main, header, footer, nav, aside, dialog, body';
+  const isShown = (img) => { const r = img.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true }); };
+  const rowOf = (img) => { let card = img;
+    while (card.parentElement) { const row = card.parentElement;
+      if ([...row.children].some((c) => c !== card && c.querySelector('img'))) return [row, card];
+      if (row.matches(BOUNDARY)) return [null, null];
+      card = row; }
+    return [null, null]; };
+  const rows = new Map();
+  for (const img of document.images) {
+    const src = img.getAttribute('src') || '';
+    if (!src || src.startsWith('data:') || !isShown(img) || img.closest('.swiper-slide-duplicate')) continue;
+    const [row, card] = rowOf(img);
+    if (!row) continue;
+    const cards = rows.get(row) || new Map(); rows.set(row, cards);
+    cards.set(src, (cards.get(src) || new Set()).add(card));
+  }
+  const repeated = new Set([...rows.values()].flatMap((cards) => [...cards].filter(([, set]) => set.size > 1).map(([src]) => src)));
   return Promise.all([...document.images].map(async (img) => {
     const src = img.getAttribute('src') || '';
     const r = img.getBoundingClientRect();
-    const shown = r.width > 0 && r.height > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const shown = isShown(img);
     const name = src.startsWith('data:') ? '(data: 그림)' : (src.split('/').pop() || '(src 없음)').slice(0, 60);
-    return { name, broken: src ? !(await probe(img.src)) : false,
+    return { name, repeat: shown && repeated.has(src), broken: src ? !(await probe(img.src)) : false,
       sized: img.hasAttribute('width') && img.hasAttribute('height'), lazy: img.loading === 'lazy',
       inFirst: shown && r.top < H && r.bottom > 0 && r.left < W && r.right > 0,
       belowFold: shown && r.top + scrollY >= H * belowScreens };
@@ -479,6 +501,7 @@ IMAGE_PROBLEMS = (
     (lambda p: not p["sized"], "width·height 속성이 없습니다(사진이 뜰 때 아래 글이 밀립니다)"),
     (lambda p: p["inFirst"] and p["lazy"], "첫 화면에 보이는데 loading=\"lazy\"라 늦게 뜹니다"),
     (lambda p: p["belowFold"] and not p["lazy"], "첫 화면 아래인데 loading=\"lazy\"가 없습니다"),
+    (lambda p: p.get("repeat"), "같은 줄(나란한 카드)에 같은 사진이 또 나옵니다(이름·맛이 다르면 사진을 따로 둔다)"),
 )
 
 
