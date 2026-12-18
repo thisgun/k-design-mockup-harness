@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -205,11 +206,15 @@ class TestScenarios:
     def test_photo_scenario_ships_the_photos_its_prompt_names(self):
         # 사진 묶음을 받은 시나리오: 프롬프트가 말하는 img/ 와 사진 목록이 재료 폴더에 있고, 목록의 파일이 모두 있다
         scenario = rv.load_scenario(EVALS, "p17-roastery-photos")
-        img = EVALS / "scenarios" / "p17-roastery-photos" / "assets" / "img"
+        img = EVALS / "scenarios" / "p17-roastery-photos" / "materials" / "img"
         listed = re.findall(r"^(\S+\.jpg)", (img / "사진목록.txt").read_text(encoding="utf-8"), re.M)
         assert "img/" in scenario.prompt and "사진목록.txt" in scenario.prompt
         assert len(listed) == 11 and all((img / name).is_file() for name in listed)
         assert {"photo-match", "photo-hero"} <= {grader.id for grader in scenario.graders}
+        # 재료가 저장소에 올라가는지 — 시안 산출물을 막는 .gitignore 규칙(assets/ 등)에 걸리면 내 컴퓨터에서만 통과한다
+        ignored = subprocess.run(["git", "check-ignore", str(img / "사진목록.txt"), *(str(img / n) for n in listed)],
+                                 cwd=REPO, capture_output=True, text=True, encoding="utf-8")
+        assert ignored.returncode == 1, f"git 이 무시하는 재료: {ignored.stdout.strip()}"
 
     def test_common_check_html_is_tool_with_zero_errors(self):
         grader = next(g for g in rv.load_scenario(EVALS, "p03-dental").graders if g.id == "check-html")
