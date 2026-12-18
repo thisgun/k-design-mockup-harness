@@ -18,7 +18,7 @@ sys.path.insert(0, str(EVALS))
 
 import run_eval as rv  # noqa: E402
 
-SCENARIO_IDS = ("p01-beauty-shop", "p03-dental", "p09-tax", "p12-garden", "p13-concert", "p16-fitness-landing")
+SCENARIO_IDS = ("p01-beauty-shop", "p03-dental", "p09-tax", "p12-garden", "p13-concert", "p16-fitness-landing", "p17-roastery-photos")
 
 
 def good_html() -> str:
@@ -194,12 +194,22 @@ class TestScenarios:
     @pytest.mark.parametrize("scenario_id, card", [
         ("p01-beauty-shop", "own-beauty-home"), ("p03-dental", None), ("p09-tax", "own-tax-home"),
         ("p12-garden", "own-garden-home"), ("p13-concert", "own-event-concert-landing"), ("p16-fitness-landing", None),
+        ("p17-roastery-photos", None),
     ])
     def test_expected_cards(self, scenario_id, card):
         scenario = rv.load_scenario(EVALS, scenario_id)
         assert scenario.expected_card == card
         if card:
             assert (REPO / "references" / "patterns" / f"{card}.md").is_file()
+
+    def test_photo_scenario_ships_the_photos_its_prompt_names(self):
+        # 사진 묶음을 받은 시나리오: 프롬프트가 말하는 img/ 와 사진 목록이 재료 폴더에 있고, 목록의 파일이 모두 있다
+        scenario = rv.load_scenario(EVALS, "p17-roastery-photos")
+        img = EVALS / "scenarios" / "p17-roastery-photos" / "assets" / "img"
+        listed = re.findall(r"^(\S+\.jpg)", (img / "사진목록.txt").read_text(encoding="utf-8"), re.M)
+        assert "img/" in scenario.prompt and "사진목록.txt" in scenario.prompt
+        assert len(listed) == 11 and all((img / name).is_file() for name in listed)
+        assert {"photo-match", "photo-hero"} <= {grader.id for grader in scenario.graders}
 
     def test_common_check_html_is_tool_with_zero_errors(self):
         grader = next(g for g in rv.load_scenario(EVALS, "p03-dental").graders if g.id == "check-html")

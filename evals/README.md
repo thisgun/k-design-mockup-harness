@@ -25,6 +25,7 @@ evals/
 | `p12-garden` | P12 | `own-garden-home` | `has-hours`·`has-fee`(regex), `hours-fee-near-top`(llm) |
 | `p13-concert` | P13 | `own-event-concert-landing` | `consent-checkbox`(regex), `event-essentials`(llm) |
 | `p16-fitness-landing` | P16 | 없음 | `no-fitness-ad-terms`·`no-mega-panel`·`faq-details`·`consent-checkbox`(regex), `fitness-landing-structure`(llm) |
+| `p17-roastery-photos` | P17 | 없음 | `photo-match`·`photo-hero`(llm). 재료: `assets/img/`(사진 11장, 사진 목록) |
 
 공통 채점 기준: `check-html`(tool), `first-screen`, `writing`, `ai-habits`, `card-fit`(모두 llm).
 
@@ -41,6 +42,9 @@ legacy_id: P3               prompts.md 표의 id(선택)
 동네 치과 병원 홈페이지. 예약 버튼이 눈에 띄게.
 ```
 본문은 모델에 그대로 줄 사용자 프롬프트다. 앞뒤 공백만 지운다.
+
+### 재료 파일(`assets/`)
+가게가 넘겨준 사진처럼 프롬프트가 파일을 가리키는 시나리오는 `scenarios/<id>/assets/`에 그 파일을 둔다. 실행할 때는 실행마다 폴더를 하나 만들고 `assets/` 안의 것을 그 폴더에 복사한 뒤(예: `assets/img/` → `<실행 폴더>/img/`), 모델에게 결과를 그 폴더의 `index.html`로 만들게 한다. 브라우저 검사와 판정자가 결과 옆의 파일을 읽기 때문이다. 실행기는 복사하지 않는다.
 
 ## 채점 기준 파일 형식
 
