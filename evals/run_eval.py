@@ -336,7 +336,7 @@ def grade_regex(grader: Grader, html: str) -> Outcome:
 
 def check_html_findings(path: Path, html: str, browser: bool) -> tuple:
     """tools/check_html.py의 판정을 직접 부른다. browser가 거짓이면 브라우저 항목은 미검증으로 센다."""
-    found = list(ch.run_static(ch.parse_document(html), None))
+    found = list(ch.run_static(ch.parse_document(html, path.parent), None))
     if browser:
         found += [ch.Finding(*result) for result in cb.run_browser_checks(path.resolve())]
     else:

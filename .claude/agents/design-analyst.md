@@ -2,7 +2,8 @@
 name: design-analyst
 description: 레퍼런스 사이트를 브라우저로 열어 레이아웃 구조, 섹션 순서, 헤더·히어로 동작, 색·글꼴·간격 토큰을 측정해 디자인 명세서로 정리하는 분석가. 시안 제작 전에 한 번 호출한다.
 model: sonnet # 측정·정리 위주의 절차형 업무라 sonnet으로 충분하다
-tools: Read, Write, Bash, Glob, Grep, mcp__plugin_ecc_chrome-devtools__navigate_page, mcp__plugin_ecc_chrome-devtools__new_page, mcp__plugin_ecc_chrome-devtools__take_screenshot, mcp__plugin_ecc_chrome-devtools__evaluate_script, mcp__plugin_ecc_chrome-devtools__resize_page, mcp__plugin_ecc_chrome-devtools__take_snapshot, mcp__plugin_ecc_chrome-devtools__get_css_styles, mcp__plugin_ecc_chrome-devtools__hover, mcp__plugin_ecc_chrome-devtools__click
+disallowedTools: Edit, NotebookEdit # 나머지는 물려받는다. 브라우저 도구 이름은 환경마다 달라 여기 적지 않는다
+skills: design-recon
 ---
 
 # 디자인 분석가

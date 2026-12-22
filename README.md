@@ -40,7 +40,7 @@ python tools/check_html.py index.html --browser    # Playwright가 있으면 브
 | 패턴 카드 | `references/patterns/` | 직접 만든 시안에서 구조·값·규칙만 정제한 카드 22장과 한국형 게시판 화면을 정리한 공통 카드 1장(쇼핑몰, 병원 외 업종 포함) |
 | 업종 관행 | `references/industries.md` | 쇼핑몰·병원·세무·교회·공공·행사 등 필수·선택·금지 섹션 |
 | 문구·타이포·원칙 | `references/writing.md`, `korean-typography.md`, `principles.md`, `ai-tells.md` | 업종별 말투, 한글 글자 규칙, 사람 관점 원칙, AI 기본값 패턴 번호 목록 |
-| 검사 도구 | `tools/check_html.py` | 단일 HTML을 오류·주의·미검증으로 판정(정적 검사와 `--browser` 브라우저 검사). `tools/README.md` 참고 |
+| 검사 도구 | `tools/check_html.py` | 시안을 오류·주의·미검증으로 판정(단일 파일과, CSS·JS를 `assets/`로 나눈 정밀 모드 시안. 정적 검사와 `--browser` 브라우저 검사). `tools/README.md` 참고 |
 | 평가 | `evals/` | 시나리오 5개와 채점 기준, 채점 실행기 `run_eval.py`. `evals/README.md` 참고 |
 | 내보내기 | `tools/export_skills.py` | 다른 도구의 스킬 폴더로 경로를 바꿔 복사. `tools/EXPORT.md` 참고 |
 
@@ -66,7 +66,8 @@ python evals/run_eval.py p03-dental result-a.html result-b.html result-c.html --
 - **브라우저 검사**는 Playwright와 인터넷(Swiper CDN)이 필요합니다. 없으면 해당 항목은 오류가 아니라 "미검증"으로 셉니다.
 - 검사 도구는 숨김 처리로 문제를 가리는 경우(`display: none` 등), 글자 대비, 실제 드래그·터치, 메가메뉴 키보드 조작을 보지 못합니다.
 - 패턴 카드의 값은 대부분 스타일 코드와 문서에서 읽은 **추정**이고, 렌더 화면에서 잰 **측정**값은 일부입니다(카드마다 근거를 적었습니다).
-- 각 에이전트 파일의 `tools` 목록은 Claude Code 기준 도구 이름입니다. 다른 환경에서는 그 환경의 도구 이름으로 바꿔야 합니다.
+- **정밀 모드**의 분석·검수는 브라우저를 조작하는 MCP 도구(예: Chrome DevTools MCP)가 있을 때 가장 정확합니다. 특정 플러그인에 묶여 있지 않고 설치된 브라우저 도구를 그대로 씁니다. 없으면 Playwright 명령줄 캡처로 대신하고, 조작이 필요한 항목은 "미검증"으로 남습니다.
+- 각 에이전트 파일의 `tools`·`disallowedTools`는 Claude Code 기준 도구 이름입니다. 다른 환경에서는 그 환경의 도구 이름으로 바꿔야 합니다.
 
 ## 저작권·라이선스 원칙
 

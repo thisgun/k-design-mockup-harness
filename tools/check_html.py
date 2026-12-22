@@ -1,4 +1,4 @@
-"""하네스가 만든 단일 HTML 시안을 사람 눈 없이 통과/실패로 판정한다.
+"""하네스가 만든 HTML 시안(단일 파일, 또는 로컬 CSS·JS를 연결한 여러 파일)을 사람 눈 없이 통과/실패로 판정한다.
 
   python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <경로>]
 
@@ -12,15 +12,16 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_html_a11y as a11y  # noqa: E402
 import check_html_typo as typo  # noqa: E402
+from check_html_assets import BUNDLED_ATTR, LATE_ATTR, bundle_assets, relocate  # noqa: E402
 from check_html_classes import index_classes  # noqa: E402
 from check_html_browser import BROWSER_CHECKS, run_browser_checks  # noqa: E402
 from check_html_css import (  # noqa: E402
@@ -30,6 +31,7 @@ from check_html_css import (  # noqa: E402
 ERROR, WARN, UNVERIFIED = "오류", "주의", "미검증"
 # 낮은 한도(1,200/1,600)는 생성 에이전트가 줄을 몰아 써서 맞추게 만들어 1,500/2,000으로 올렸다.
 SOFT_LINE_LIMIT, HARD_LINE_LIMIT = 1500, 2000
+SPLIT_FILE_LIMIT = 800  # 여러 파일로 나눈 시안은 파일마다 센다
 MAX_SHOWN_DETAILS = 8
 JSDELIVR = "cdn.jsdelivr.net"
 SWIPER_PREFIX = "/npm/swiper@12.2.0/"
@@ -69,6 +71,7 @@ CHECKS = {
     "css-color": CheckInfo("토큰 블록 밖 색 리터럴(<style>)", ERROR, f"C2, {FROM_PROMPT} 단일 파일, {MOCKUP} 파일 구조"),
     "inline-color": CheckInfo("인라인 style·SVG 속성의 색 리터럴", ERROR, f"C2, {FROM_PROMPT}(SVG는 CSS 클래스로 칠함)"),
     "local-address": CheckInfo("localhost·127.0.0.·file: 주소", ERROR, "C1(단일 파일로 어디서나 열림)"),
+    "asset-missing": CheckInfo("연결한 로컬 CSS·JS 파일", ERROR, f"{MOCKUP} 파일 구조(없는 파일을 부르면 화면이 깨지고 검사도 못 본다)"),
     "h1": CheckInfo("<h1> 정확히 1개", ERROR, f"{MOCKUP} 접근성·성능(시맨틱)"),
     "landmarks": CheckInfo("header·nav·main·footer", ERROR, f"{MOCKUP} 접근성·성능, {FROM_PROMPT} §5 ⑧"),
     "forbid": CheckInfo("금지 단어", ERROR, "C8, CLAUDE.md 레퍼런스 흔적 금지"),
@@ -141,9 +144,15 @@ class Document:
     tags: tuple
     scripts: tuple
     styles: tuple
+    line_map: tuple = ()
+    files: tuple = ()  # 함께 읽은 로컬 CSS·JS의 (이름, 줄 수)
+    missing: tuple = ()
 
     @property
     def line_count(self) -> int:
+        if self.line_map:
+            html_lines = max(line for label, line in self.line_map if label is None)
+            return html_lines - (1 if self.text.endswith("\n") else 0)
         return self.text.count("\n") + (0 if self.text.endswith("\n") or not self.text else 1)
 
     def all_code(self) -> str:
@@ -186,7 +195,15 @@ class _Collector(HTMLParser):
             self._open["chunks"].append(data)
 
 
-def parse_document(text: str) -> Document:
+def parse_document(text: str, base: Path | None = None) -> Document:
+    """HTML을 읽는다. base(HTML이 있는 폴더)를 주면 연결된 로컬 CSS·JS도 제자리에 끼워 함께 본다."""
+    if base is None:
+        return _parse(text)
+    bundle = bundle_assets(text, base)
+    return replace(_parse(bundle.text), line_map=bundle.line_map, files=bundle.files, missing=bundle.missing)
+
+
+def _parse(text: str) -> Document:
     collector = _Collector()
     collector.feed(text)
     collector.close()
@@ -240,8 +257,16 @@ def is_remote(url: str) -> bool:
     return re.match(r"\s*(?:https?:)?//", url, re.IGNORECASE) is not None
 
 
+def split_address(url: str) -> SplitResult:
+    """urlsplit과 같다. 깨진 주소(`//[x`)는 빈 주소로 봐서 허용 목록에 들지 않게 한다."""
+    try:
+        return urlsplit(url.strip())
+    except ValueError:
+        return SplitResult("", "", "", "", "")
+
+
 def is_allowed_remote(url: str) -> bool:
-    parts = urlsplit(url.strip())
+    parts = split_address(url)
     if parts.scheme != "https" or parts.netloc != JSDELIVR or parts.query or parts.fragment:
         return False
     if ".." in parts.path.split("/"):
@@ -249,6 +274,13 @@ def is_allowed_remote(url: str) -> bool:
     if parts.path.startswith(SWIPER_PREFIX):
         return parts.path.endswith((".css", ".js"))
     return parts.path.startswith(PRETENDARD_PREFIX) and parts.path.endswith(".css")
+
+
+def is_allowed_hint(tag: Tag, url: str) -> bool:
+    """허용 호스트에 미리 연결만 하는 <link>(파일은 받지 않는다)."""
+    rels = set(tag.attrs.get("rel", "").lower().split())
+    parts = split_address(url)
+    return tag.name == "link" and bool(rels) and rels <= {"preconnect", "dns-prefetch"} and parts.netloc == JSDELIVR and parts.path in ("", "/")
 
 
 def tag_urls(tag: Tag) -> list:
@@ -273,7 +305,8 @@ def check_external(doc: Document) -> list:
     bad = []
     for tag in doc.tags:
         if tag.name in RESOURCE_TAGS:
-            bad += [f"{tag.line}행 <{tag.name}>: {url[:90]}" for url in tag_urls(tag) if is_remote(url) and not is_allowed_remote(url)]
+            bad += [f"{tag.line}행 <{tag.name}>: {url[:90]}" for url in tag_urls(tag)
+                    if is_remote(url) and not is_allowed_remote(url) and not is_allowed_hint(tag, url)]
         if tag.attrs.get("style"):
             bad += [f"{tag.line}행 style 속성: {url[:90]}" for _, url in css_urls(tag.attrs["style"]) if is_remote(url) and not is_allowed_remote(url)]
     for block in doc.styles:
@@ -388,6 +421,11 @@ def check_local_addresses(doc: Document) -> list:
     return finding("local-address", f"이 PC에서만 열리는 주소가 {len(hits)}곳 있습니다.", hits) if hits else []
 
 
+def check_asset_missing(doc: Document) -> list:
+    hits = [f"{line}행: {url}" for line, url in doc.missing]
+    return finding("asset-missing", f"연결한 로컬 CSS·JS 파일 {len(hits)}개를 읽지 못했습니다(없거나, 시안 폴더 밖이거나, UTF-8이 아니거나, 너무 큽니다).", hits) if hits else []
+
+
 def check_h1(doc: Document) -> list:
     lines = [f"{tag.line}행" for tag in doc.tags_named("h1")]
     return [] if len(lines) == 1 else finding("h1", f"<h1>이 {len(lines)}개입니다. 정확히 1개여야 합니다.", lines)
@@ -401,6 +439,11 @@ def check_landmarks(doc: Document) -> list:
 
 def check_lines(doc: Document) -> list:
     count = doc.line_count
+    if doc.files:
+        long = [(name, lines) for name, lines in (("HTML", count), *doc.files) if lines > SPLIT_FILE_LIMIT]
+        level = ERROR if any(lines > HARD_LINE_LIMIT for _, lines in long) else None
+        message = f"{SPLIT_FILE_LIMIT}줄을 넘는 파일이 {len(long)}개 있습니다(여러 파일 시안은 파일마다 셉니다. {HARD_LINE_LIMIT:,}줄을 넘으면 오류)."
+        return finding("lines", message, [f"{name} {lines}줄" for name, lines in long], level=level) if long else []
     if count > HARD_LINE_LIMIT:
         return finding("lines", f"{count}줄입니다. {HARD_LINE_LIMIT:,}줄을 넘으면 오류입니다.", level=ERROR)
     if count > SOFT_LINE_LIMIT:
@@ -420,8 +463,8 @@ def check_forbidden_words(doc: Document, words: list) -> list:
 
 # ── 주의 검사 ──
 
-NEW_SWIPER = r"\bnew\s+(?:window\.)?Swiper\s*\("
-SWIPER_GUARD = r"typeof\s*\(?\s*(?:window\.)?Swiper\b|!\s*window\.Swiper\b|\bwindow\.Swiper\s*[!=]==?\s*undefined|[\"']Swiper[\"']\s+in\s+window"
+NEW_SWIPER = r"\bnew\s+(?:(?:window|global|globalThis|self)\.)?Swiper\s*\("
+SWIPER_GUARD = r"typeof\s*\(?\s*(?:(?:window|global|globalThis|self)\.)?Swiper\b|!\s*window\.Swiper\b|\bwindow\.Swiper\s*[!=]==?\s*undefined|[\"']Swiper[\"']\s+in\s+window"
 
 
 # 슬라이더가 있다는 흔적: Swiper 마크업, 또는 직접 만든 슬라이더 클래스.
@@ -458,9 +501,9 @@ THEME_WORDS = re.compile(r"다크|라이트|테마|dark|theme", re.IGNORECASE)
 
 
 def check_theme_init(doc: Document) -> list:
-    if any(block.in_head and re.search(THEME_CODE, block.code) for block in doc.scripts):
+    if any(block.in_head and LATE_ATTR not in block.attrs and re.search(THEME_CODE, block.code) for block in doc.scripts):
         return []
-    return finding("theme-init", "<head>에 data-theme를 정하는 인라인 스크립트가 없습니다(다크 사용자에게 첫 화면이 번쩍입니다).")
+    return finding("theme-init", "<head>에 data-theme를 정하는 스크립트가 없습니다(인라인, 또는 defer 없이 부르는 파일. 다크 사용자에게 첫 화면이 번쩍입니다).")
 
 
 def is_theme_button(tag: Tag) -> bool:
@@ -471,9 +514,16 @@ def is_theme_button(tag: Tag) -> bool:
     return any(THEME_WORDS.search(tag.attrs.get(name, "")) for name in ("aria-label", "title", "class"))
 
 
+def runs_after_load(block) -> bool:
+    """첫 화면을 정하는 <head> 스크립트가 아니라, 누르면 동작하는 코드가 있을 수 있는 스크립트인가."""
+    if not block.in_head or LATE_ATTR in block.attrs:
+        return True
+    return BUNDLED_ATTR in block.attrs and "addEventListener" in block.code
+
+
 def check_theme_toggle(doc: Document) -> list:
     missing = []
-    if not any(not block.in_head and re.search(THEME_SET, block.code) for block in doc.scripts):
+    if not any(runs_after_load(block) and re.search(THEME_SET, block.code) for block in doc.scripts):
         missing.append("본문 스크립트에 data-theme를 바꾸는 코드가 없습니다")
     if not any(is_theme_button(tag) for tag in doc.tags) and "data-theme-toggle" not in doc.all_code():
         missing.append("다크 토글 버튼(<button data-theme-toggle> 또는 aria-label에 '다크/테마')이 없습니다")
@@ -700,7 +750,7 @@ def check_typography(doc: Document) -> list:
 
 STATIC_CHECKS = (
     check_lang, check_viewport, check_external, check_swiper_sri, check_css_mode, check_hidden_rule,
-    check_reduced_motion, check_css_colors, check_inline_colors, check_local_addresses, check_h1, check_landmarks,
+    check_reduced_motion, check_css_colors, check_inline_colors, check_local_addresses, check_asset_missing, check_h1, check_landmarks,
     check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_theme_meta, check_inner_html,
     check_console_log, check_img_alt, check_color_scheme, check_small_text,
     check_form_label, check_form_consent, check_tabpanel_empty, check_icon_name, check_skip_link, check_meta_description,
@@ -714,7 +764,9 @@ def run_static(doc: Document, forbid_words: list | None) -> list:
         found += finding("forbid", "--forbid-file을 주지 않아 금지 단어(실제 상표·상호) 검사를 건너뛰었습니다.", level=UNVERIFIED)
     else:
         found += check_forbidden_words(doc, forbid_words)
-    return found
+    if not doc.line_map:
+        return found
+    return [replace(item, details=tuple(relocate(detail, doc.line_map) for detail in item.details)) if item.key != "asset-missing" else item for item in found]
 
 
 # ── 보고 ──
@@ -747,6 +799,8 @@ def browser_line(found: list, browser_ran: bool) -> str:
 
 def format_text(path: Path, doc: Document, found: list, browser_ran: bool = False) -> list:
     out = [f"검사 대상: {path} ({doc.line_count}줄)", browser_line(found, browser_ran)]
+    if doc.files:
+        out.append("함께 읽은 파일: " + ", ".join(f"{name} ({lines}줄)" for name, lines in doc.files))
     for level in (ERROR, WARN, UNVERIFIED):
         for item in (entry for entry in found if entry.level == level):
             out.append(f"[{level}] {title_of(item.key)}: {item.message}")
@@ -781,7 +835,7 @@ def read_forbid_words(path: Path) -> list:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="단일 HTML 시안 검사(정적 검사 + 선택적 브라우저 검사)")
+    parser = argparse.ArgumentParser(description="HTML 시안 검사(정적 검사 + 선택적 브라우저 검사)")
     parser.add_argument("file", type=Path, help="검사할 .html 파일")
     parser.add_argument("--browser", action="store_true", help="Playwright가 있으면 브라우저로 열어 동작을 검사한다")
     parser.add_argument("--json", action="store_true", help="첫 줄에 결과 JSON(한 줄), 마지막 줄에 요약을 출력한다")
@@ -792,7 +846,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        doc = parse_document(read_text(args.file, "HTML 파일"))
+        doc = parse_document(read_text(args.file, "HTML 파일"), args.file.parent)
         forbid_words = read_forbid_words(args.forbid_file) if args.forbid_file else None
     except SystemExit as stop:
         print(stop.code)

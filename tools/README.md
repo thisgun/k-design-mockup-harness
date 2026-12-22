@@ -1,11 +1,12 @@
 # tools — 시안 자동 검사
 
-하네스가 만든 **단일 HTML 시안**을 사람 눈 없이 통과/실패로 판정한다. 같은 프롬프트(`evals/prompts.md`)로 여러 LLM이 만든 결과를 같은 잣대로 비교하려는 용도다.
+하네스가 만든 **HTML 시안**(단일 파일, 또는 로컬 CSS·JS를 나눠 연결한 정밀 모드 시안)을 사람 눈 없이 통과/실패로 판정한다. 같은 프롬프트(`evals/prompts.md`)로 여러 LLM이 만든 결과를 같은 잣대로 비교하려는 용도다.
 
 | 파일 | 하는 일 |
 |---|---|
 | `check_html.py` | 명령줄 진입점, HTML 읽기, 정적 검사, 보고 |
 | `check_html_css.py` | CSS 주석·문자열 가리기, 중괄호 파서, 색 리터럴 찾기, JS 주석 지우기 |
+| `check_html_assets.py` | 연결된 로컬 CSS(`@import` 포함)·JS를 HTML 제자리에 끼워 한 글로 만들고, 지적의 줄 번호를 원래 파일로 되돌린다 |
 | `check_html_a11y.py` | 접근성·폼 정적 검사(폼 레이블, 아이콘 이름, 스킵 링크, meta description, 개인정보 폼의 동의) |
 | `check_html_typo.py` | 한글 타이포·AI 기본값 패턴 정적 검사(아래 「주의 (정적, 한글 타이포·AI 기본값 패턴)」) |
 | `check_html_classes.py` | 마크업 클래스 색인(클래스를 가진 요소의 태그·글자 내용), 단순 클래스·주어 선택자 해석. `korean-italic`·`tell-eyebrow`가 쓴다 |
@@ -26,6 +27,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 
 **출력과 종료 코드**
 - 둘째 줄은 브라우저 검사가 실제로 돌았는지 알린다: `브라우저 검사: 실행함(15항목 중 통과 N, 실패 N, 미검증 N)` 또는 `브라우저 검사: 실행 안 함(--browser를 주지 않았습니다)`. `--json` 출력에는 이 줄이 없다.
+- 로컬 CSS·JS를 연결한 시안이면 셋째 줄에 `함께 읽은 파일: assets/css/tokens.css (515줄), …`가 나오고, 지적의 자리는 `assets/css/header.css 39행`처럼 그 파일의 줄이다. 줄 수 제한은 파일마다 800줄로 센다(단일 파일은 1,500줄). `--json` 출력에는 이 줄이 없다.
 - 마지막 줄은 항상 `오류 N개, 주의 N개, 미검증 N개`다.
 - 접근성 검사(`form-label`, `icon-name`, `skip-link`)는 스크립트·스타일·주석과 `<template>` 안을 건너뛴다. 이유: 스크립트가 만들거나 복제한 뒤 이름을 채우는 요소는 정적으로 알 수 없어서 오탐이 되기 때문이다. 대신 스크립트가 만드는 요소의 이름은 이 도구가 확인하지 못한다.
 - 개수는 **실패한 검사 항목 수**다. 색 리터럴이 40곳이어도 오류 1개로 센다(위치는 세부 목록에 모두 있다). 모델끼리 비교할 때 한 가지 결함이 점수를 독차지하지 않게 하려는 것이다.
@@ -46,7 +48,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 
 근거 약어: **FP** = `.claude/skills/html-from-prompt/SKILL.md`, **MB** = `.claude/skills/html-mockup-build/SKILL.md`, **C1~C16** = `evals/prompts.md` 공통 점검.
 
-### 오류 (정적, 14개 항목)
+### 오류 (정적, 15개 항목)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lang` | `<html lang="ko">`(또는 `ko-*`)가 없음 | FP(한국어 시안), MB 접근성 |
@@ -59,6 +61,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `css-color` | `<style>`에서 토큰 블록 밖 선언 값의 색 리터럴. 토큰 블록 = 최상위(또는 `@layer`)의 `:root`, `:root[...]`, `:root:not(...)`, 그리고 `@media (prefers-color-scheme…)` 안의 같은 선택자. 색 리터럴 = `#hex`(3·4·6·8자리), `rgb(`·`rgba(`·`hsl(`·`hsla(`·`hwb(`·`lab(`·`lch(`·`oklab(`·`oklch(`·`color(`(단 첫 인자가 `var(`/`from var(`이면 허용), CSS 색 이름 148개. `transparent`·`currentColor`·`inherit`·`none`은 허용. 주석·문자열·`url()` 안은 무시 | C2, FP 단일 파일, MB 파일 구조 |
 | `inline-color` | 인라인 `style="…"`, SVG `fill`·`stroke`·`stop-color`·`flood-color`·`lighting-color` 속성, 스크립트가 만드는 `style="…"`·`fill="…"`·`setAttribute('fill'|'style', …)`·`.style.x = '…'`의 색 리터럴(`none`·`currentColor`·`url(#…)` 허용). `<meta name="theme-color">`는 검사하지 않음 | C2, FP(SVG는 CSS 클래스로 칠함) |
 | `local-address` | 파일 어디든(주석 포함) `localhost`, `127.0.0.`, `file:` | C1 |
+| `asset-missing` | `<link rel="stylesheet">`·`<script src>`·`@import`가 부르는 로컬 파일이 없거나 읽히지 않음(UTF-8이 아님, 5MB 초과). 시안 폴더 밖의 파일, 네트워크 공유, 장치 이름은 읽지 않고 여기에 적는다. `<base href>`와 스크립트 안의 모듈 `import`는 따라가지 않는다 | MB 파일 구조 |
 | `h1` | `<h1>`이 정확히 1개가 아님 | MB 접근성(시맨틱) |
 | `landmarks` | `header`·`nav`·`main`·`footer` 중 빠진 것 | MB 접근성, FP §5 ⑧ |
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 상한(보통 1,100~1,400줄)」 |
@@ -70,7 +73,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
 | `swiper-dcl` | 슬라이더 마크업(Swiper 클래스·`data-slider`·`slider`/`carousel` 클래스)이 있는데 `new Swiper`(또는 `new window.Swiper`)가 없거나, `addEventListener('DOMContentLoaded'`가 없음. 슬라이더가 없는 페이지는 통과(규칙이 "슬라이더가 있으면 Swiper"라는 조건부이기 때문). 머리의 Swiper 링크 주소와 폼 요소(`input`·`label`·`select`)의 클래스(`range-slider` 등)는 슬라이더 흔적으로 보지 않는다 | C11, FP 스크립트 실행 순서 |
 | `swiper-guard` | `new Swiper`가 있는데 `typeof Swiper` 계열 가드가 없음 | C11, MB 슬라이더 초기화 시점 |
-| `theme-init` | `<head>`의 인라인 스크립트에 `data-theme`/`dataset.theme`가 없음 | C7, FP 테마 초기화 |
+| `theme-init` | `<head>`의 인라인 스크립트나 `defer`·`async` 없이 부르는 로컬 파일에 `data-theme`/`dataset.theme`가 없음 | C7, FP 테마 초기화 |
 | `theme-toggle` | 본문 스크립트에 `data-theme`를 바꾸는 코드가 없거나, 토글 버튼(`data-theme-toggle` 같은 `theme` 속성, aria-label·title·class에 다크/라이트/테마/dark/theme)이 없음 | C7, MB 다크모드 |
 | `inner-html` | `innerHTML`·`outerHTML`·`insertAdjacentHTML` | 사용자 보안 규칙(XSS) |
 | `console-log` | `console.log(` | 사용자 코드 리뷰 규칙 |
