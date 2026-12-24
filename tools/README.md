@@ -97,7 +97,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `motion-props` | `transition`·`transition-property` 값에 `all`이나 레이아웃 속성(`width`·`height`와 `min-`·`max-` 짝, `top`·`left`·`right`·`bottom`, `margin*`·`padding*`, `font-size`, `gap`, `inset*`, `grid-template-rows`·`grid-template-columns`)이 있음. `transition`의 항목이 속성 이름 없이 시간부터 시작하면(`.3s ease`, `200ms`) 암묵적 `all`이라 같이 건다. 또는 `html`·`:root`·`body` 선택자의 `scrollbar-gutter`에 `stable`. `var()`에 든 값은 판정하지 않고, `html.is-lock` 같은 잠금용 선택자는 전역이 아니라 보지 않는다 | MB 헤더·스크롤 등장 연출·모바일 사이드메뉴 |
 | `use-paint` | `fill`·`stroke`를 준 선택자의 주어 클래스가 `<symbol>`·`<defs>` 안의 도형에만 있는데, 그 도형의 조상으로는 맞지 않는 선택자(`.card .leaf`). `<use>` 사본에는 원본 자리에서 맞는 규칙만 적용되어 그림이 검게 나온다. 중첩 규칙과 `@media` 안도 본다. 도형의 클래스를 바로 칠하고(`.leaf { fill: var(--leaf); }`), 자리마다 다른 색은 부르는 쪽에 변수로 준다 | MB 파일 구조(SVG 칠하기) |
 
-### 주의 (정적, 한글 타이포·AI 기본값 패턴, 9개 항목)
+### 주의 (정적, 한글 타이포·AI 기본값 패턴, 10개 항목)
 구현은 `check_html_typo.py`. 근거 약어: **KT** = `references/korean-typography.md`, **AT** = `references/ai-tells.md`(번호는 그 문서의 항목). 모두 `<style>`(주석·문자열 제외)만 보고, `var()`·`calc()`·`clamp()` 같은 동적 값은 판정하지 않는다.
 
 | key | 판정 | 근거 |
@@ -108,6 +108,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `body-line-height` | `body`·`html`·`:root`·`p` 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.5 미만 | KT 2절, AT KR-5 |
 | `heading-line-height` | `h1`~`h3` 태그 선택자, 또는 문서에서 `h1`~`h3` 요소에 붙은 단순 클래스 선택자의 `line-height`(또는 `font` 단축 속성의 `/값`)가 단위 없는 숫자로 1.15 미만 | MB 한글 타이포(행간)(「1.15 미만 금지」), KT 2절 |
 | `korean-letter-spacing` | 토큰 블록 밖 `letter-spacing`이 양수(단위 있는 숫자)이고, 선택자가 태그 하나나 단순 클래스이며 그 요소들의 글자에 한글이 하나라도 있음. 문서에 그 요소가 없으면 걸지 않는다 | MB 한글 타이포(자간)(「한글에 양수 자간을 쓰지 않는다」), KT 2절 |
+| `serif-font` | `font-family`·`font`와 글꼴 토큰(`--font-*`, `--serif` 등), `@font-face`의 값에 세리프 이름(바탕·명조 계열, Georgia, Times, `… Serif …`)이나 `serif`가 있음. 토큰은 정의한 곳에서 한 번만 센다. 이름으로 알 수 없는 토큰(`--display`)은 목록이 `serif`로 끝나면 본다. Pretendard 뒤의 세리프와 `var()` 뒤의 `serif` 키워드는 세지 않는다. 사용자가 명조를 요구한 시안이면 남기고 이유를 적는다 | KT 8절 |
 | `tell-gradient-text` | `background-clip: text`(`-webkit-` 포함)가 있음 | AT TY-3 |
 | `tell-eyebrow` | `text-transform: uppercase`와 양수 `letter-spacing`(0.08em·rem 이상 또는 1px 이상)을 함께 가진 선택자가 3개 이상(쉼표로 묶인 선택자는 따로 세고, 같은 선택자의 두 규칙에 나뉘어 있어도 센다), 또는 그 선택자들의 주어(마지막 복합 선택자의 태그·클래스)에 맞는 마크업 요소가 3개 이상(`.eyebrow` 하나를 모든 섹션에 붙인 경우. 한 요소는 한 번만 센다) | AT TY-2·KR-4, KT 7절 |
 | `tell-emoji` | 화면 글자(스크립트·스타일·template·주석·태그 속성 제외, 문자 참조는 풀어서)에 이모지가 3개 이상. 이모지로 기본 표시되는 문자만 센다(×·›···★·✓ 같은 단순 기호는 제외, 뒤에 U+FE0F가 붙으면 셈). 결합 이모지·국기는 하나로 센다 | AT IC-1, `references/writing.md` 5절 |
@@ -152,7 +153,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | C12 움직임 줄이기·움직임 속성 | `reduced-motion`, `hidden-rule`, `motion-props`, `b-reduced` |
 | C13 양방향 스크롤 등장 | `reveal-rules`(`unobserve`·`will-change`·Swiper와 첫 화면의 `.reveal` 같은 금지 모양만. 실제로 위아래 양방향 재생되는지는 사람·LLM 판정) |
 | C14 접근성 기본 | `form-label`, `form-consent`, `icon-name`, `skip-link`, `meta-description`, `tabpanel-empty` |
-| C15 글자 하한·다크 기본 부품 | `small-text`, `color-scheme`, `heading-line-height`, `korean-letter-spacing`, `korean-italic` |
+| C15 글자 하한·다크 기본 부품 | `small-text`, `color-scheme`, `heading-line-height`, `korean-letter-spacing`, `korean-italic`, `serif-font` |
 | C16 화면 문구 | 보지 않음(사람·LLM 판정) |
 
 ## 시험
@@ -182,6 +183,7 @@ python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest
 - `use-paint`는 확실한 것만 알린다. 태그로만 고른 주어(`.card path`), 형제 결합자, 같은 클래스가 `<symbol>` 밖의 요소나 스크립트 문자열에도 있는 것, 스크립트가 `html`·`body`에 붙이는 클래스가 조상인 것은 넘어간다. 칠을 아예 주지 않은 도형과 스크립트가 만드는 `<symbol>`도 보지 않는다.
 - `korean-letter-spacing`·`heading-line-height`는 `var()` 값과 복합 선택자(`.card .t`, `.hero h1`)를 보지 않는다.
 - `reveal-rules`의 첫 화면 판정은 `data-section`이 `hero`·`header`일 때만이고, `.swiper`의 조상에 붙은 `.reveal`은 보지 않는다.
+- `serif-font`는 목록에 적은 이름과 `serif`만 안다. 이름을 모르는 세리프를 `serif` 없이 쓴 곳, `style` 속성과 SVG의 `font-family` 속성, 그림으로 된 로고의 글자는 보지 않는다.
 - `tabpanel-empty`는 빈 자식(빈 `ul` 등)만 둔 패널을 보지 않는다.
 - `form-consent`는 `<form>` 태그 밖의 입력과 레이블 글자를 보지 않는다.
 - `tell-eyebrow`: `text-transform: uppercase` + 양수 자간 규칙만 본다. 대문자로 직접 쓴 영문(`NEW`), 대소문자 섞인 영문 라벨(`Best Seller`), 자간이 좁은 라벨, 한글 라벨은 잡지 못한다. 요소 수는 정적 마크업만 세므로 데이터 배열로 렌더한 라벨은 세지 않는다. 주어 선택자의 클래스·태그만 맞추므로 `.dark .eyebrow`처럼 조상 조건이 붙은 규칙은 그 조상 밖의 `.eyebrow`까지 센다.

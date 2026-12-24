@@ -56,6 +56,16 @@ TAG_ONLY = re.compile(r"^[a-zA-Z][\w-]*$")
 UNIVERSAL = re.compile(r"(?<![\w-])\*(?![=\w-])")
 BODY_SELECTORS = frozenset({"body", "html", ":root", "p"})
 CLIP_PROPS = frozenset({"background-clip", "-webkit-background-clip"})
+FONT_PROPS = frozenset({"font-family", "font"})
+FONT_TOKEN = re.compile(r"font|serif|family|myeongjo|myungjo", re.IGNORECASE)
+SERIF_FAMILY = re.compile(
+    r"(?<!sans)(?<!sans[\s-])serif(?!\w)|my[eu]o?ngjo|batang|gungsuh|georgia(?!n)|\btimes\b|garamond|playfair|bodoni|didot"
+    r"|baskerville|palatino|hahmlet|maru\s?buri|song\s?myung|명조|바탕|궁서|마루\s?부리|송명",
+    re.IGNORECASE,
+)
+GENERIC_SERIF = re.compile(r"(?<![\w\"'-])(?:ui-)?serif\s*(?:!\s*important\s*)?$", re.IGNORECASE)
+OUTER_COMMA = re.compile(r",(?![^()]*\))")  # clamp()·var() 안의 쉼표는 나누지 않는다
+TOKEN_NAME = re.compile(r"--[\w-]+")
 
 # 이모지로 기본 표시되는 BMP 문자(Emoji_Presentation=Yes)와 보조 평면의 그림 문자 범위.
 # ★(U+2605)·✓(U+2713)·→ 같은 단순 기호는 글자로 기본 표시되므로 세지 않는다(뒤에 U+FE0F가 붙으면 센다).
@@ -95,6 +105,7 @@ class CssDecl:
     prop: str
     value: str
     in_token: bool
+    raw: str = ""  # 문자열을 가리지 않은 값. 따옴표 안의 글꼴 이름을 읽을 때만 쓴다
 
     def describe(self) -> str:
         return f"{self.line}행 {self.selector[:SHOWN_VALUE]} → {self.value.strip()[:SHOWN_VALUE]}"
@@ -102,14 +113,21 @@ class CssDecl:
 
 # ── 공용 해석 ──
 
+def raw_value(masked: str, source: str, offset: int) -> str:
+    """선언의 값을 문자열까지 살려 읽는다. masked와 source는 길이가 같고, 끝은 문자열을 가린 쪽에서 찾는다."""
+    end = re.compile(r"[^;{}]*").match(masked, offset).end()
+    return source[offset:end].partition(":")[2].strip()
+
+
 def collect_declarations(styles: Iterable[StyleLike]) -> tuple:
     """<style> 블록들의 모든 선언을 (줄, 선택자, 속성, 값, 토큰 블록 안인가)로 모은다. 주석·문자열은 가린 뒤 읽는다."""
     found: list = []
     for block in styles:
-        masked = mask_css(block.text)
+        masked, source = mask_css(block.text), mask_css(block.text, mask_strings=False)
         top_decls, rules, _ = parse_css(masked)
         pairs = [(TOP_LEVEL, decl, False) for decl in top_decls] + list(iter_declarations(rules))
-        found += [CssDecl(block.line + line_of(masked, d.offset) - 1, sel, d.prop, d.value, tok) for sel, d, tok in pairs]
+        found += [CssDecl(block.line + line_of(masked, d.offset) - 1, sel, d.prop, d.value, tok, raw_value(masked, source, d.offset))
+                  for sel, d, tok in pairs]
     return tuple(found)
 
 
@@ -304,6 +322,39 @@ def check_korean_letter_spacing(decls: tuple, classes: ClassIndex = NO_MARKUP) -
     return (Problem("korean-letter-spacing", message, tuple(hits)),)
 
 
+def is_serif_list(value: str) -> bool:
+    """글꼴 목록의 글자가 명조로 나오는가. 앞에서부터 보아 Pretendard 를 먼저 만나면 뒤의 명조는 화면에 나오지 않는다.
+
+    토큰(var) 뒤의 `serif` 키워드는 대체 글꼴로 보고 넘기지만, 이름으로 적은 명조는 토큰이 영문 글꼴일 때 한글에 쓰이므로 센다.
+    """
+    after_token = False
+    for family in OUTER_COMMA.split(TOKEN_NAME.sub("", value)):  # var(--font-serif) 의 이름은 글꼴이 아니다
+        if "pretendard" in family.lower():
+            return False
+        if SERIF_FAMILY.search(family) and not (after_token and GENERIC_SERIF.search(family)):
+            return True
+        after_token = after_token or "var(" in family
+    return False
+
+
+def is_font_token(decl: CssDecl) -> bool:
+    """글꼴 목록을 담은 사용자 속성인가. 이름으로 알 수 없으면(--display) 목록이 serif로 끝나는지 본다."""
+    if not decl.prop.startswith("--"):
+        return False
+    return bool(FONT_TOKEN.search(decl.prop)) or ("," in decl.raw and bool(GENERIC_SERIF.search(decl.raw)))
+
+
+def check_serif_font(decls: tuple) -> tuple:
+    hits = tuple(f"{d.line}행 {d.selector[:SHOWN_VALUE]} → {d.prop}: {d.raw[:SHOWN_VALUE]}"
+                 for d in decls if (d.prop in FONT_PROPS or is_font_token(d)) and is_serif_list(d.raw))
+    if not hits:
+        return ()
+    message = (f"세리프(명조) 글꼴을 쓰는 곳이 {len(hits)}곳 있습니다(korean-typography.md 8절). "
+               "제목·가격·숫자·로고 글자까지 Pretendard로 쓰고, 분위기는 크기·굵기·자간·색으로 냅니다. "
+               "프롬프트가 명조를 직접 요구했으면 그대로 둡니다.")
+    return (Problem("serif-font", message, hits),)
+
+
 # ── AI 기본값 패턴 ──
 
 def check_gradient_text(decls: tuple) -> tuple:
@@ -388,6 +439,6 @@ def typography_problems(styles: Iterable[StyleLike], text: str) -> list:
     css_checks = (
         check_keep_all, partial(check_korean_italic, classes=classes), check_input_font_size,
         check_body_line_height, partial(check_heading_line_height, classes=classes),
-        partial(check_korean_letter_spacing, classes=classes), check_gradient_text, partial(check_eyebrow, classes=classes),
+        partial(check_korean_letter_spacing, classes=classes), check_serif_font, check_gradient_text, partial(check_eyebrow, classes=classes),
     )
     return [problem for check in css_checks for problem in check(decls)] + list(check_emoji(text))

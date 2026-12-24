@@ -17,7 +17,7 @@ import check_html as ch  # noqa: E402
 import check_html_typo as typo  # noqa: E402
 from test_check_html import details, keys, load, mutate, static, with_body, with_css  # noqa: E402
 
-NEW_KEYS = ("keep-all", "korean-italic", "input-font-size", "body-line-height", "tell-gradient-text", "tell-eyebrow", "tell-emoji")
+NEW_KEYS = ("keep-all", "korean-italic", "input-font-size", "body-line-height", "tell-gradient-text", "tell-eyebrow", "tell-emoji", "serif-font")
 KEEP_ALL_RULE = "html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }"
 
 
@@ -33,7 +33,7 @@ def test_new_checks_are_registered_as_warnings_with_basis():
         assert ch.CHECKS[key].basis, key
     for key in ("keep-all", "korean-italic", "body-line-height", "tell-gradient-text", "tell-eyebrow", "tell-emoji"):
         assert "ai-tells.md" in ch.CHECKS[key].basis, key
-    for key in ("keep-all", "korean-italic", "input-font-size", "body-line-height"):
+    for key in ("keep-all", "korean-italic", "input-font-size", "body-line-height", "serif-font"):
         assert "korean-typography.md" in ch.CHECKS[key].basis, key
 
 
@@ -329,3 +329,57 @@ def test_emoji_written_as_character_references_count():
 ])
 def test_simple_size_px(value, expected):
     assert typo.simple_size_px(value) == expected
+
+
+# ── serif-font ──
+
+@pytest.mark.parametrize("rule, shown", [
+    (':root { --font-serif: "AppleMyungjo", "Batang", Georgia, serif; }', "AppleMyungjo"),
+    (".hero-title { font-family: Georgia, serif; }", "Georgia"),
+    (".price { font-family: 'Nanum Myeongjo'; }", "Nanum Myeongjo"),
+    (".num { font: 700 2rem/1.2 'Noto Serif KR', sans-serif; }", "Noto Serif KR"),
+    ("@media (min-width: 1px) { .logo { font-family: \"바탕\", serif !important; } }", "바탕"),
+    (".quote { font-family: ui-serif; }", "ui-serif"),
+    (".quote { font-family: var(--display, Georgia, serif); }", "Georgia"),
+    (":root { --display: 'Noto Serif KR', serif; } .h { font-family: var(--display); }", "Noto Serif KR"),
+    (".h { font-family: var(--font-en), 'Nanum Myeongjo', serif; }", "Nanum Myeongjo"),
+    (".h { font-family: '마루 부리'; }", "마루 부리"),
+    (".h { font-family: 'Song Myung'; }", "Song Myung"),
+    ('@font-face { font-family: "Gowun Batang"; src: local("Gowun Batang"); }', "Gowun Batang"),
+])
+def test_serif_family_is_warning_and_shows_the_family_name(rule, shown):
+    found = static(with_css(rule))
+    assert "serif-font" in keys(found, ch.WARN), rule
+    assert any(shown in line for line in details(found, "serif-font")), rule
+
+
+@pytest.mark.parametrize("rule", [
+    '.t { font-family: "Pretendard Variable", "Malgun Gothic", system-ui, sans-serif; }',
+    ".t { font-family: ui-sans-serif, sans-serif; }",
+    '.t { font-family: "MS Sans Serif", sans-serif; }',
+    ".t { font-family: ui-monospace, Consolas, monospace; }",
+    ":root { --font-serif: var(--font); }",
+    ".t { font-family: var(--font), serif; }",
+    ":root { --font-serif: var(--font); } .t { font: 700 1rem/1.3 var(--font-serif); }",
+    ".t { font: 700 1rem/1.3 var(--font), serif; }",
+    ".t { font: 700 clamp(1rem, 2vw, 2rem)/1.2 Pretendard, serif; }",
+    ".t { font-family: var(--font-sans, 'Pretendard'), serif; }",
+    ".t { font-family: -apple-system, BlinkMacSystemFont, Pretendard, serif; }",
+    ".t { font-family: 'Noto Sans Georgian', sans-serif; }",
+    ".t { font-family: Pretendard, serif; }",
+    "/* .t { font-family: Georgia, serif; } */",
+    '.t::after { content: "바탕, serif"; }',
+    ':root { --label: "바탕"; --times: 3; }',
+])
+def test_pretendard_sans_and_non_font_values_pass(rule):
+    assert not warned(with_css(rule), "serif-font"), rule
+
+
+def test_serif_token_and_its_users_are_reported_once_at_the_token():
+    found = static(with_css(":root { --serif: Georgia, serif; }\n.a { font-family: var(--serif); }\n.b { font: 700 1rem/1.3 var(--serif); }"))
+    assert len(details(found, "serif-font")) == 1
+
+
+def test_braces_and_semicolons_inside_strings_do_not_shift_the_family_name():
+    found = static(with_css('.a::before { content: "};{"; } .b { color: inherit; font-family: "Nanum Myeongjo", serif }'))
+    assert any(".b" in line and "Nanum Myeongjo" in line for line in details(found, "serif-font"))

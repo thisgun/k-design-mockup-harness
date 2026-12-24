@@ -176,6 +176,7 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 ## 한글 타이포
 만들 때는 아래 값만 쓴다. 이유와 세부는 `references/korean-typography.md`에 있고, 점검 때 읽는다. 레퍼런스 측정값(명세서·카드 값)이 있으면 그 값이 이기지만 하한 안에서만이다. 하한은 글자 12px 이상, 본문 행간 1.5 이상, 한글 이탤릭 금지, 한글 양수 자간 금지다. 측정값이 하한을 어기면 하한을 따르고 결과 보고에 다르게 한 점으로 적는다.
 - `<html lang="ko">`와 `html:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }`를 둔다. 없으면 한글이 음절 단위로 끊긴다("자동으 / 로").
+- 글꼴은 제목·가격·숫자·로고 글자까지 Pretendard 하나다. 레퍼런스나 카드가 명조·세리프여도 글꼴은 바꾼다(위의 「측정값이 이긴다」의 예외). 크기는 그대로 옮기고, 명조의 400~500 굵기 큰 제목은 600~700으로 올린다(그대로 두면 가늘어 보인다). 사용자가 명조를 직접 요구했을 때만 제목에 쓴다.
 - 제목 `text-wrap: balance`, 본문 `text-wrap: pretty`.
 - 가운뎃점(·)·빗금(/)으로 이은 짧은 이름표(분류 이름, 단추, 표 머리)는 `keep-all`이어도 그 앞뒤에서 꺾인다(「사료 / ·간식」). `white-space: nowrap`인 `<span>`으로 묶거나 쉼표로 띄어 쓴다. 길이와 자리를 가리지 않는다. 「월·목」 같은 세 글자도, 제목과 문장 속에서도 꺾이므로 조사까지 묶는다(「월·목에」). 검사 도구의 `b-word-break`가 잡는다.
 - 「한 주」「두 번」「3일 동안」처럼 수를 나타내는 말과 단위는 띄어 써도 한 덩어리로 읽힌다. 제목·단추에서 줄 끝에 갈리면(「한 / 주」) 같은 `<span>`으로 묶는다. `b-word-break`는 낱말 하나 안의 끊김만 보므로 이것은 잡지 못한다. 375·1440 화면에서 제목을 눈으로 확인한다.
@@ -214,7 +215,7 @@ assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 
 - **브라우저 기본 부품의 다크 대응**: `:root { color-scheme: light dark; }`, `:root[data-theme="dark"] { color-scheme: dark; }`를 선언하고 `<head>`에 `<meta name="color-scheme" content="light dark">`를 둔다. 스크롤바, 펼친 선택 목록, 체크박스·라디오, 날짜 입력이 테마를 따르게 하며 체크·라디오에는 `accent-color`를 포인트색 토큰으로 준다. 직접 만든 드롭다운은 토큰으로 칠한다.
 - **화면 문구**: 버튼은 결과를 말하고(기능 이름만 쓰지 않는다), 오류는 해야 할 일을 말한다. 말투는 업종 표를 따른다(`references/writing.md`).
 - 모션은 `transform`, `opacity`, `clip-path`(스크롤 등장 연출의 클립 변형), `background-color`, `color`, 머리 아래 선·그림자(`border-color`, `box-shadow`)만 쓴다. `prefers-reduced-motion: reduce`에서는 전환을 끈다.
-- 외부 라이브러리는 Swiper 하나만 쓴다(위 「슬라이더」 절). 글꼴은 최대 두 가족, `font-display: swap`. 외부 이미지 핫링크는 쓰지 않는다.
+- 외부 라이브러리는 Swiper 하나만 쓴다(위 「슬라이더」 절). 글꼴은 Pretendard 하나(「한글 타이포」), `font-display: swap`. 외부 이미지 핫링크는 쓰지 않는다.
 
 ## 만드는 순서와 점검
 헤더 → 히어로 → 나머지 섹션 → 푸터 → 반응형·다크 보정. 각 단계 뒤에 `python tools/check_html.py index.html --browser`로 오류를 0으로 만들고(연결된 `assets/`의 CSS·JS까지 읽는다), 375와 1440 화면을 찍어 눈으로 확인한다. 단계마다 `design-qa`가 검사할 수 있도록 구역에 `data-section="header|hero|..."` 속성을 붙여 둔다(지우지 않는다).
