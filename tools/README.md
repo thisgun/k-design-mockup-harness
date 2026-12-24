@@ -9,7 +9,8 @@
 | `check_html_assets.py` | 연결된 로컬 CSS(`@import` 포함)·JS를 HTML 제자리에 끼워 한 글로 만들고, 지적의 줄 번호를 원래 파일로 되돌린다 |
 | `check_html_a11y.py` | 접근성·폼 정적 검사(폼 레이블, 아이콘 이름, 스킵 링크, meta description, 개인정보 폼의 동의) |
 | `check_html_typo.py` | 한글 타이포·AI 기본값 패턴 정적 검사(아래 「주의 (정적, 한글 타이포·AI 기본값 패턴)」) |
-| `check_html_classes.py` | 마크업 클래스 색인(클래스를 가진 요소의 태그·글자 내용), 단순 클래스·주어 선택자 해석. `korean-italic`·`tell-eyebrow`가 쓴다 |
+| `check_html_classes.py` | 마크업 클래스 색인(클래스를 가진 요소의 태그·글자 내용), 단순 클래스·주어 선택자 해석. `korean-italic`·`tell-eyebrow`·`use-paint`가 쓴다 |
+| `check_html_svg.py` | `<use>`로 부른 SVG 그림에 닿지 않는 칠 규칙 찾기(`use-paint`) |
 | `check_html_browser.py` | `--browser` 검사(Playwright) |
 | `tests/` | pytest 시험과 합성 픽스처(`fixtures/good.html` 1개, `bad-*.html` 4개) |
 
@@ -67,7 +68,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `lines` | 2,000줄 초과(1,500 초과는 주의) | FP 「1,500줄 상한(보통 1,100~1,400줄)」 |
 | `forbid` | `--forbid-file`의 단어가 들어 있음 | C8, CLAUDE.md 레퍼런스 흔적 금지 |
 
-### 주의 (정적, 24개 항목. 그중 `form-label`·`icon-name`은 오류)
+### 주의 (정적, 25개 항목. 그중 `form-label`·`icon-name`은 오류)
 | key | 판정 | 근거 |
 |---|---|---|
 | `lines` | 1,500줄 초과. 한도를 1,200/1,600에서 올린 이유: 낮은 한도를 맞추려고 여러 줄을 한 줄에 몰아 쓴 시안이 나와 읽기 어려워졌다 | FP |
@@ -94,6 +95,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `swiper-options` | `ul.swiper-wrapper`가 있는데 스크립트(주석 제외)에 `slideRole`이 없음. 또는 스크립트에 `keyboard: true`, `keyboard: { …enabled: true }`(키보드 기본 기능은 화면의 모든 슬라이더를 함께 넘긴다). 걸린 곳을 세부에 나열한다. `slideRole` 값이 `listitem`인지는 보지 않는다 | MB 슬라이더(목록 슬라이더 `slideRole`, 키보드) |
 | `reveal-rules` | 스크립트(주석 제외)의 `unobserve(` 호출 가운데 앞 400자 안에 `is-visible`이나 `reveal`이 있는 것(숫자 올리기·지연 로딩 관찰자의 `unobserve`는 보지 않는다), CSS 어디든 `will-change` 선언, `swiper`와 `reveal` 클래스를 함께 가진 요소, `data-section="hero"` 또는 `"header"` 안(자신 포함)의 `.reveal`. 걸린 곳을 세부에 나열한다. 양방향 재생이 깨지거나 첫 화면이 비거나 슬라이더가 안 끌리는 구현을 모양으로 잡는다 | MB 스크롤 등장 연출(`unobserve`·`will-change`·Swiper·히어로), FP §5 ⑦ |
 | `motion-props` | `transition`·`transition-property` 값에 `all`이나 레이아웃 속성(`width`·`height`와 `min-`·`max-` 짝, `top`·`left`·`right`·`bottom`, `margin*`·`padding*`, `font-size`, `gap`, `inset*`, `grid-template-rows`·`grid-template-columns`)이 있음. `transition`의 항목이 속성 이름 없이 시간부터 시작하면(`.3s ease`, `200ms`) 암묵적 `all`이라 같이 건다. 또는 `html`·`:root`·`body` 선택자의 `scrollbar-gutter`에 `stable`. `var()`에 든 값은 판정하지 않고, `html.is-lock` 같은 잠금용 선택자는 전역이 아니라 보지 않는다 | MB 헤더·스크롤 등장 연출·모바일 사이드메뉴 |
+| `use-paint` | `fill`·`stroke`를 준 선택자의 주어 클래스가 `<symbol>`·`<defs>` 안의 도형에만 있는데, 그 도형의 조상으로는 맞지 않는 선택자(`.card .leaf`). `<use>` 사본에는 원본 자리에서 맞는 규칙만 적용되어 그림이 검게 나온다. 중첩 규칙과 `@media` 안도 본다. 도형의 클래스를 바로 칠하고(`.leaf { fill: var(--leaf); }`), 자리마다 다른 색은 부르는 쪽에 변수로 준다 | MB 파일 구조(SVG 칠하기) |
 
 ### 주의 (정적, 한글 타이포·AI 기본값 패턴, 9개 항목)
 구현은 `check_html_typo.py`. 근거 약어: **KT** = `references/korean-typography.md`, **AT** = `references/ai-tells.md`(번호는 그 문서의 항목). 모두 `<style>`(주석·문자열 제외)만 보고, `var()`·`calc()`·`clamp()` 같은 동적 값은 판정하지 않는다.
@@ -156,8 +158,9 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 ## 시험
 
 ```
-python -m pytest tools/tests -p no:cacheprovider          # 정적 검사 시험(1초 안팎)
-CHECK_HTML_BROWSER=1 python -m pytest tools/tests -p no:cacheprovider   # 실제 브라우저 시험 추가(인터넷, 약 2분)
+python -m pytest                                          # 저장소의 시험 전부(루트에서, 브라우저 시험은 건너뜀)
+python -m pytest tools/tests -p no:cacheprovider          # 정적 검사 시험
+CHECK_HTML_BROWSER=1 python -m pytest tools/tests -p no:cacheprovider   # 실제 브라우저 시험 추가(인터넷, 2~5분)
 python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest-cov가 있을 때
 ```
 픽스처는 전부 합성이다. `evals/results/*`는 저장소에 올라가지 않으므로 시험에 쓰지 않는다. 실제 브라우저 시험은 `good.html`이 브라우저 항목을 모두 통과하고, 일부러 망가뜨린 사본이 모든 항목에서 오류가 나는지 본다.
@@ -176,6 +179,7 @@ python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest
 - 한글 타이포·패턴 검사는 주로 CSS 선언의 모양을 보고, 마크업은 정적 요소의 클래스와 글자만 본다. 스크립트가 만들거나 `textContent`로 채우는 요소는 보지 않는다.
 - `korean-italic`: 글자 내용으로 빼 주는 것은 단순 클래스 선택자뿐이다. `.logo .mark`처럼 복잡한 선택자는 라틴 글자만 담겨도 걸린다(`:lang(en)`으로 좁히거나 단순 클래스로 쓰면 빠진다). 반대로 정적 요소는 라틴 글자뿐인데 스크립트가 나중에 한글을 넣는 클래스는 놓친다. `font: italic …` 단축 속성과 인라인 `style`은 보지 않는다. 기본 이탤릭 되돌림은 규칙의 유무만 보고(`em`에만 걸고 `cite`는 빠뜨리면 `cite`를 잡는다), 되돌림 규칙이 실제로 그 요소에 이기는지(명시도, 더 늦은 `italic`)는 따지지 않는다.
 - `motion-props`는 `var()`로만 된 값을 보지 않는다(`transition: var(--t)`).
+- `use-paint`는 확실한 것만 알린다. 태그로만 고른 주어(`.card path`), 형제 결합자, 같은 클래스가 `<symbol>` 밖의 요소나 스크립트 문자열에도 있는 것, 스크립트가 `html`·`body`에 붙이는 클래스가 조상인 것은 넘어간다. 칠을 아예 주지 않은 도형과 스크립트가 만드는 `<symbol>`도 보지 않는다.
 - `korean-letter-spacing`·`heading-line-height`는 `var()` 값과 복합 선택자(`.card .t`, `.hero h1`)를 보지 않는다.
 - `reveal-rules`의 첫 화면 판정은 `data-section`이 `hero`·`header`일 때만이고, `.swiper`의 조상에 붙은 `.reveal`은 보지 않는다.
 - `tabpanel-empty`는 빈 자식(빈 `ul` 등)만 둔 패널을 보지 않는다.

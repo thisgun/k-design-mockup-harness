@@ -1,8 +1,8 @@
-"""check_html_typo.py가 쓰는 마크업 클래스 색인. 표준 라이브러리만 쓴다.
+"""check_html_typo.py·check_html_svg.py가 쓰는 마크업 클래스 색인. 표준 라이브러리만 쓴다.
 
 - index_classes: 문서에서 class 속성을 가진 요소마다 (태그, 클래스 집합, 글자 내용)을 모은다.
   글자 내용은 자손 글자까지 이어 붙인 것이고, 스크립트·스타일·주석은 넣지 않는다(문자 참조는 풀린다).
-  줄 번호와, 가장 가까운 data-section 값(자신 포함, 없으면 빈 글자)도 함께 담는다.
+  줄 번호와, 가장 가까운 data-section 값(자신 포함, 없으면 빈 글자), id, 조상 요소들(바깥부터)도 함께 담는다.
 - simple_class: `.name`, `tag.name` 꼴의 단순 클래스 선택자를 (태그, 클래스)로 푼다.
 - subject_of: 선택자의 주어(마지막 복합 선택자)의 태그와 클래스들을 뽑는다.
 
@@ -41,6 +41,8 @@ class Element:
     text: str
     line: int = 0
     section: str = ""
+    element_id: str = ""
+    ancestors: tuple = ()  # 바깥부터. 조상의 text와 ancestors는 비워 둔다
 
     def matches(self, tag: str | None, classes: frozenset) -> bool:
         return bool(classes) and classes <= self.classes and (tag is None or tag == self.tag)
@@ -71,6 +73,11 @@ class _Open:
     chunks: list
     line: int = 0
     section: str = ""
+    element_id: str = ""
+    ancestors: tuple = ()
+
+    def as_ancestor(self) -> Element:
+        return Element(self.tag, self.classes, "", self.line, self.section, self.element_id)
 
 
 def _class_set(attrs: list) -> frozenset:
@@ -110,7 +117,9 @@ class _ClassCollector(HTMLParser):
 
     def _open(self, tag: str, attrs: list) -> _Open:
         inherited = self.stack[-1].section if self.stack else ""
-        return _Open(tag, _class_set(attrs), [], self.getpos()[0], dict(attrs).get("data-section") or inherited)
+        values = dict(attrs)
+        ancestors = (*self.stack[-1].ancestors, self.stack[-1].as_ancestor()) if self.stack else ()
+        return _Open(tag, _class_set(attrs), [], self.getpos()[0], values.get("data-section") or inherited, values.get("id") or "", ancestors)
 
     def handle_data(self, data: str) -> None:
         if self._raw_depth:
@@ -127,7 +136,7 @@ def index_classes(text: str, also_tags: frozenset = frozenset()) -> ClassIndex:
     collector = _ClassCollector()
     collector.feed(text)
     collector.close()
-    return ClassIndex(tuple(Element(o.tag, o.classes, "".join(o.chunks), o.line, o.section)
+    return ClassIndex(tuple(Element(o.tag, o.classes, "".join(o.chunks), o.line, o.section, o.element_id, o.ancestors)
                             for o in collector.done if o.classes or o.tag in also_tags))
 
 

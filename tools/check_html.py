@@ -20,6 +20,7 @@ from urllib.parse import SplitResult, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_html_a11y as a11y  # noqa: E402
+import check_html_svg as svg  # noqa: E402
 import check_html_typo as typo  # noqa: E402
 from check_html_assets import BUNDLED_ATTR, LATE_ATTR, bundle_assets, relocate  # noqa: E402
 from check_html_classes import index_classes  # noqa: E402
@@ -99,6 +100,7 @@ CHECKS = {
     "swiper-options": CheckInfo("목록 슬라이더 slideRole, keyboard.enabled 금지", WARN, f"{MOCKUP} 슬라이더 접근성·키보드"),
     "motion-props": CheckInfo("transition의 all·레이아웃 속성, 전역 scrollbar-gutter", WARN, f"{MOCKUP} 헤더·스크롤 등장 연출·사이드메뉴(transition, scrollbar-gutter)"),
     "reveal-rules": CheckInfo("스크롤 등장 연출의 금지 규칙(unobserve, will-change, Swiper·히어로·머리의 .reveal)", WARN, f"{MOCKUP} 스크롤 등장 연출, {FROM_PROMPT} §5 ⑦"),
+    "use-paint": CheckInfo("<use> 그림에 닿지 않는 칠", WARN, f"{MOCKUP} 파일 구조(SVG 칠하기)"),
     # 한글 타이포·AI 기본값 패턴(구현: check_html_typo.py). ai-tells.md 번호는 typo 모듈의 상수와 같다.
     "keep-all": CheckInfo("word-break: keep-all(한글 어절 줄바꿈)", WARN, f"{KOREAN_TYPO} 줄바꿈, {TELLS} {typo.KEEP_ALL_ID}"),
     "korean-italic": CheckInfo("한글 이탤릭(font-style: italic)", WARN, f"{KOREAN_TYPO} 굵기·기울임, {TELLS} {typo.ITALIC_ID}"),
@@ -743,6 +745,14 @@ def check_reveal_rules(doc: Document) -> list:
     return finding("reveal-rules", f"스크롤 등장 연출의 금지 규칙을 어긴 곳이 {len(hits)}곳 있습니다(양방향 재생이 깨지거나, 첫 화면이 비거나, 슬라이더가 안 끌립니다).", hits)
 
 
+def check_use_paint(doc: Document) -> list:
+    """부르는 쪽 조상으로 고른 규칙은 <use>가 그린 사본에 닿지 않는다(check_html_svg.py)."""
+    hits = svg.unreachable_paint(doc.text, doc.styles, doc.scripts)
+    if not hits:
+        return []
+    return finding("use-paint", f"<symbol>·<defs> 안의 도형에 닿지 않는 칠 규칙이 {len(hits)}개 있습니다(그림이 검게 나올 수 있습니다). 도형의 클래스를 바로 칠하고, 자리마다 다른 색은 부르는 쪽에 CSS 변수로 줍니다.", hits)
+
+
 def check_typography(doc: Document) -> list:
     """한글 타이포·AI 기본값 패턴 7개 항목(check_html_typo.py)."""
     return [item for key, message, extra in typo.typography_problems(doc.styles, doc.text) for item in finding(key, message, extra)]
@@ -754,7 +764,7 @@ STATIC_CHECKS = (
     check_lines, check_swiper_dcl, check_swiper_guard, check_theme_init, check_theme_toggle, check_theme_meta, check_inner_html,
     check_console_log, check_img_alt, check_color_scheme, check_small_text,
     check_form_label, check_form_consent, check_tabpanel_empty, check_icon_name, check_skip_link, check_meta_description,
-    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_swiper_options, check_motion_props, check_reveal_rules, check_typography,
+    check_autoplay_pause, check_data_section, check_dialog_drawer, check_long_swipes, check_swiper_options, check_motion_props, check_reveal_rules, check_use_paint, check_typography,
 )
 
 

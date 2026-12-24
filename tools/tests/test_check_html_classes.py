@@ -53,3 +53,10 @@ def test_count_matching_counts_each_element_once():
     assert index.count_matching([(None, frozenset({"a"})), (None, frozenset({"b"}))]) == 3
     assert index.count_matching([("p", frozenset({"b"}))]) == 1
     assert index.count_matching([(None, frozenset())]) == 0
+
+
+def test_index_keeps_ids_and_ancestors_from_outermost_in():
+    index = cls.index_classes('<svg id="s"><g class="grp"><path class="a"/><path class="b"/></g></svg><p class="c"></p>')
+    found = {name: index.matching(None, name)[0] for name in ("a", "b", "c")}
+    assert [(n.tag, n.element_id, sorted(n.classes)) for n in found["b"].ancestors] == [("svg", "s", []), ("g", "", ["grp"])]
+    assert found["a"].ancestors == found["b"].ancestors and found["c"].ancestors == ()

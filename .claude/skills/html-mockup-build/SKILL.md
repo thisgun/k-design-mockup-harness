@@ -16,7 +16,7 @@ assets/js/ui.js           # 스크롤 상태, 메뉴 토글, 테마 토글
 assets/js/sliders.js      # Swiper 초기화(슬라이더 전부, 프리셋 객체로 분리)
 assets/js/mega.js         # 메인메뉴 메가메뉴 열기·닫기, 키보드 조작
 ```
-토큰을 한곳에 모으는 이유: 다크모드와 반응형 보정이 값 하나를 바꾸는 일로 끝나게 하려는 것이다. 다른 CSS에 색 리터럴이 있으면 다크모드에서 반드시 깨진다. 색 리터럴 금지의 범위: `transparent`, `currentColor`, `inherit`, `none`은 허용한다. SVG의 `fill`·`stroke` 속성에는 `var()`가 먹지 않으므로 CSS 클래스로 칠한다. `<symbol>` 안의 도형은 도형에 직접 단 클래스 하나(`.leaf { fill: var(--c-leaf); }`), `currentColor`, 부르는 쪽에서 물려받는 변수로 칠한다. 바깥 조상을 거친 선택자(`.scene .leaf`)는 `<use>`로 부른 그림에 닿지 않아 검게 나오고, 검사 도구는 이것을 잡지 못하니 라이트·다크 화면으로 본다.
+토큰을 한곳에 모으는 이유: 다크모드와 반응형 보정이 값 하나를 바꾸는 일로 끝나게 하려는 것이다. 다른 CSS에 색 리터럴이 있으면 다크모드에서 반드시 깨진다. 색 리터럴 금지의 범위: `transparent`, `currentColor`, `inherit`, `none`은 허용한다. SVG의 `fill`·`stroke` 속성에는 `var()`가 먹지 않으므로 CSS 클래스로 칠한다. `<symbol>` 안의 도형은 도형에 직접 단 클래스 하나(`.leaf { fill: var(--c-leaf); }`), `currentColor`, 부르는 쪽에서 물려받는 변수로 칠한다. 바깥 조상을 거친 선택자(`.scene .leaf`)는 `<use>`로 부른 그림에 닿지 않아 검게 나온다. 검사 도구는 클래스로 고른 것만 잡으므로(`use-paint`), 태그로 고른 것(`.scene path`)이나 칠을 아예 빠뜨린 것은 라이트·다크 화면으로 본다.
 
 `<head>`에 둘 값(메타, 글꼴 주소, 테마 초기화, Swiper 버전과 해시)은 `html-from-prompt` 스킬의 「출력 형태」 목록에 한 번만 적어 두었다. 여러 파일로 만들 때도 그 값을 그대로 쓴다. 테마 초기화는 인라인 대신 `<head>`에서 `defer` 없이 부르는 작은 파일이어도 된다.
 
