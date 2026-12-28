@@ -580,6 +580,15 @@ def test_squeezed_text_is_reported_with_the_widths_where_it_happens():
     assert cb.judge_squeezed({375: {"squeezed": []}}) is None
 
 
+def test_text_shrunk_inside_a_drawing_is_reported_with_widths():
+    survey = {375: {"svgText": ["압력계 7.0px"]}, 1024: {"svgText": ["압력계 7.0px"]}, 1440: {"svgText": []}}
+
+    message, details = cb.judge_svg_text(survey)
+
+    assert "1곳" in message and details == ["압력계 7.0px (375·1024px)"]
+    assert cb.judge_svg_text({375: {}, 1440: {"svgText": []}}) is None
+
+
 def test_words_split_across_lines_and_faint_text_are_reported_with_widths():
     # 가운뎃점·빗금은 keep-all 이어도 줄바꿈 자리라 「사료 / ·간식」처럼 꺾인다
     survey = {375: {"brokenWords": ["사료·간식은 (category)"], "faint": ["진료 안내 3.21"]},
@@ -712,6 +721,8 @@ def test_real_browser_catches_broken_copy(tmp_path):
                                    'onclick="this.nextElementSibling.hidden = !this.nextElementSibling.hidden">패밀리 사이트</button>'
                                    '<ul hidden style="position: absolute; top: 100%; left: 0; width: 200px; height: 300px; margin: 0; '
                                    'background: #fff"><li>관련 사이트</li></ul></div>'
+                                   # 절반으로 줄어 7px 로 그려지는 그림 속 글자
+                                   '<svg viewBox="0 0 200 40" width="100" height="20"><text y="20" font-size="14">압력계</text></svg>'
                                    # 파일 이름이 틀린 사진(사진)
                                    '<img src="img/no-such-photo.jpg" alt="" loading="lazy" width="60" height="60">'),
     ]
@@ -737,6 +748,18 @@ def test_real_browser_catches_closed_mega_panel_that_still_takes_focus(tmp_path)
     mega = [r for r in results if r[1] == "b-mega"]
     assert len(mega) == 1 and mega[0][0] == cb.ERROR
     assert "포커스" in mega[0][2] and "토너" in mega[0][3]
+
+
+@needs_browser
+def test_real_browser_measures_drawing_text_at_the_size_it_is_drawn(tmp_path):
+    drawing = '<svg viewBox="0 0 200 40" width="{0}" height="{1}" {2}><text y="20" font-size="14">{3}</text></svg>'
+    text = load("good.html").replace("</main>", drawing.format(100, 20, "", "줄어든 글") + drawing.format(200, 40, "", "그대로인 글")
+                                     + drawing.format(100, 20, "hidden", "숨긴 글") + "</main>", 1)
+
+    found = browser_errors(tmp_path, text)
+
+    assert set(found) == {"b-svg-text"}
+    assert found["b-svg-text"][3] == ("줄어든 글 7.0px (375·960·1024·1100·1440px)",)
 
 
 @needs_browser

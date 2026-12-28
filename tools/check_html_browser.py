@@ -37,6 +37,7 @@ BROWSER_CHECKS = {
     "b-overflow": BrowserCheck("가로 넘침 320·375·960·1024·1100·1440(브라우저)", "C6, html-from-prompt §5 ⑤"),
     "b-overlap": BrowserCheck("버튼·링크가 옆 요소와 겹침 375·960·1024·1100·1440(브라우저)", "C6"),
     "b-squeezed": BrowserCheck("좁은 칸에 찌그러진 글 375·960·1024·1100·1440(브라우저)", "C6"),
+    "b-svg-text": BrowserCheck("줄어든 그림 속 12px 미만 글자 375·960·1024·1100·1440(브라우저)", "C15, html-mockup-build 접근성·성능(글자 크기 하한)"),
     "b-swiper": BrowserCheck(".swiper 초기화(브라우저)", "C11, C5"),
     "b-header": BrowserCheck("스크롤 헤더 is-scrolled 전환(브라우저)", "C3"),
     "b-mega": BrowserCheck("1440 hover 메가메뉴(브라우저)", "C4"),
@@ -69,6 +70,16 @@ SQUEEZED_JS = """[...document.querySelectorAll('p, li, h1, h2, h3, h4, dd, dt, f
     return r.width / size < %d && r.height / line >= %d;
   }).map((el) => (el.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 24))""" % (
     SQUEEZED_MIN_TEXT, SQUEEZED_MAX_CHARS_WIDE, SQUEEZED_MIN_LINES)
+
+# 그림 속 글자: SVG 의 글자는 그림이 줄면 함께 줄어든다. CSS 에 적힌 크기가 아니라 화면에 그려지는 크기를 잰다.
+SVG_TEXT_MIN_PX = 12
+SVG_TEXT_JS = """[...document.querySelectorAll('svg text')].flatMap((el) => {
+    const text = el.textContent.trim().replace(/\\s+/g, ' '); const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+    const drawn = el.getScreenCTM();
+    if (!text || !drawn || r.width <= 0 || r.height <= 0 || s.visibility === 'hidden') return [];
+    const size = parseFloat(s.fontSize) * Math.hypot(drawn.b, drawn.d);
+    return size < %d - 0.05 ? [text.slice(0, 24) + ' ' + size.toFixed(1) + 'px'] : [];
+  })""" % SVG_TEXT_MIN_PX
 
 # 겹침: 버튼·링크의 상자가, 조상도 자손도 아니고 바탕색이 있는 요소와 가로·세로 모두 8px 이상 겹친 것.
 # 둘 다 일반 흐름(공통 조상까지 absolute·fixed·sticky 없음)일 때만 본다. 일반 흐름의 상자는 원래 겹치지 않으므로
@@ -232,6 +243,7 @@ WIDTH_JS = "() => ({ scrollWidth: document.documentElement.scrollWidth, innerWid
 
 SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
   squeezed: """ + SQUEEZED_JS + """,
+  svgText: """ + SVG_TEXT_JS + """,
   overlaps: """ + OVERLAP_JS + """,
   brokenWords: """ + WORD_BREAK_JS + """,
   faint: """ + CONTRAST_JS + """,
@@ -439,6 +451,13 @@ def judge_squeezed(survey: dict):
     if not found:
         return None
     return f"좁은 칸에 찌그러져 한두 글자씩 줄이 바뀌는 글이 {len(found)}곳 있습니다(격자 칸 지정이 다른 규칙에 덮였는지 확인).", found
+
+
+def judge_svg_text(survey: dict):
+    found = group_by_width((w, text) for w, r in survey.items() for text in r.get("svgText", []))
+    if not found:
+        return None
+    return (f"그림이 줄어 {SVG_TEXT_MIN_PX}px보다 작게 그려진 글자가 {len(found)}곳 있습니다(좁은 폭에서 그림 속 글자를 키우거나, 빼고 HTML 글로 옮깁니다).", found)
 
 
 def judge_overlap(survey: dict):
@@ -673,12 +692,13 @@ def run_all(browser, url: str) -> list:
     try:
         survey = survey_widths(browser, url, errors)
         found += (to_result("b-overflow", judge_overflow(survey)) + to_result("b-overlap", judge_overlap(survey))
-                  + to_result("b-squeezed", judge_squeezed(survey)) + to_result("b-swiper", judge_swiper(survey))
+                  + to_result("b-squeezed", judge_squeezed(survey)) + to_result("b-svg-text", judge_svg_text(survey))
+                  + to_result("b-swiper", judge_swiper(survey))
                   + to_result("b-word-break", judge_word_break(survey)))
         found += guarded("b-contrast", lambda: judge_contrast(survey, dark_contrast(browser, url, errors)))
     except Exception as error:  # 페이지를 열지 못하면 폭별 조사에 기대는 항목이 모두 미검증
         found += [(UNVERIFIED, key, f"페이지를 열지 못했습니다: {one_line(error)}", ())
-                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-swiper", "b-word-break", "b-contrast")]
+                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-svg-text", "b-swiper", "b-word-break", "b-contrast")]
     for key, check in (("b-header", check_header), ("b-mega", check_mega), ("b-drawer", check_drawer),
                        ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups),
                        ("b-menu-switch", check_menu_switch), ("b-img", check_images)):

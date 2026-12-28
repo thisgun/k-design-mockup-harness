@@ -27,13 +27,13 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 - `--forbid-file`: 한 줄에 금지 단어 하나(빈 줄과 `#` 줄은 무시, 대소문자 무시). 레퍼런스 사이트명·상표처럼 시안에 나오면 안 되는 말을 적는다. **이 목록은 저장소에 올리지 않는다**(사이트명을 적게 되므로). `_workspace/`처럼 `.gitignore`된 곳에 둔다. 주지 않으면 이 검사는 건너뛰고 미검증 1개로 센다.
 
 **출력과 종료 코드**
-- 둘째 줄은 브라우저 검사가 실제로 돌았는지 알린다: `브라우저 검사: 실행함(15항목 중 통과 N, 실패 N, 미검증 N)` 또는 `브라우저 검사: 실행 안 함(--browser를 주지 않았습니다)`. `--json` 출력에는 이 줄이 없다.
+- 둘째 줄은 브라우저 검사가 실제로 돌았는지 알린다: `브라우저 검사: 실행함(16항목 중 통과 N, 실패 N, 미검증 N)` 또는 `브라우저 검사: 실행 안 함(--browser를 주지 않았습니다)`. `--json` 출력에는 이 줄이 없다.
 - 로컬 CSS·JS를 연결한 시안이면 셋째 줄에 `함께 읽은 파일: assets/css/tokens.css (515줄), …`가 나오고, 지적의 자리는 `assets/css/header.css 39행`처럼 그 파일의 줄이다. 줄 수 제한은 파일마다 800줄로 센다(단일 파일은 1,500줄). `--json` 출력에는 이 줄이 없다.
 - 마지막 줄은 항상 `오류 N개, 주의 N개, 미검증 N개`다.
 - 접근성 검사(`form-label`, `icon-name`, `skip-link`)는 스크립트·스타일·주석과 `<template>` 안을 건너뛴다. 이유: 스크립트가 만들거나 복제한 뒤 이름을 채우는 요소는 정적으로 알 수 없어서 오탐이 되기 때문이다. 대신 스크립트가 만드는 요소의 이름은 이 도구가 확인하지 못한다.
 - 개수는 **실패한 검사 항목 수**다. 색 리터럴이 40곳이어도 오류 1개로 센다(위치는 세부 목록에 모두 있다). 모델끼리 비교할 때 한 가지 결함이 점수를 독차지하지 않게 하려는 것이다.
 - 종료 코드: 오류가 있으면 1, 없으면 0. 파일을 읽지 못하는 등 검사 자체를 못 하면 한 줄 이유를 출력하고 2.
-- `--browser` 없이 돌리면 브라우저 항목 15개가 미검증으로 남는다. 비교 표에는 `--browser --forbid-file`로 돌린 결과를 쓴다.
+- `--browser` 없이 돌리면 브라우저 항목 16개가 미검증으로 남는다. 비교 표에는 `--browser --forbid-file`로 돌린 결과를 쓴다.
 
 출력 예(`tests/fixtures/bad-structure.html`, 브라우저 줄 생략):
 ```
@@ -42,7 +42,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
     - 17행
     - 18행
 [주의] <dialog> 사이드메뉴(showModal): 모바일 사이드메뉴가 <dialog> + showModal()이 아닙니다.
-오류 8개, 주의 7개, 미검증 15개
+오류 8개, 주의 7개, 미검증 16개
 ```
 
 ## 검사 항목과 근거
@@ -113,7 +113,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `tell-eyebrow` | `text-transform: uppercase`와 양수 `letter-spacing`(0.08em·rem 이상 또는 1px 이상)을 함께 가진 선택자가 3개 이상(쉼표로 묶인 선택자는 따로 세고, 같은 선택자의 두 규칙에 나뉘어 있어도 센다), 또는 그 선택자들의 주어(마지막 복합 선택자의 태그·클래스)에 맞는 마크업 요소가 3개 이상(`.eyebrow` 하나를 모든 섹션에 붙인 경우. 한 요소는 한 번만 센다) | AT TY-2·KR-4, KT 7절 |
 | `tell-emoji` | 화면 글자(스크립트·스타일·template·주석·태그 속성 제외, 문자 참조는 풀어서)에 이모지가 3개 이상. 이모지로 기본 표시되는 문자만 센다(×·›···★·✓ 같은 단순 기호는 제외, 뒤에 U+FE0F가 붙으면 셈). 결합 이모지·국기는 하나로 센다 | AT IC-1, `references/writing.md` 5절 |
 
-### 브라우저 (`--browser`, 15개 항목, 실패는 오류)
+### 브라우저 (`--browser`, 16개 항목, 실패는 오류)
 폭 375·960·1024·1100·1440(가로 넘침만 320도, 메뉴 전환만 959도), 높이 900, 각 검사마다 새 컨텍스트로 `file://`을 연다.
 
 | key | 판정 | 근거 |
@@ -122,6 +122,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `b-overflow` | 320과 다섯 폭에서 `document.documentElement.scrollWidth > innerWidth`. 320에서는 이것만 잰다(다른 측정까지 넓히면 실행 시간과 새 오판정이 늘어서) | C6, MB 기준 폭(최소 320), FP §5 ⑤ |
 | `b-overlap` | 다섯 폭에서 버튼·링크(`button`, `a[href]`)의 상자가, 조상도 자손도 아니고 바탕색이 있는 요소와 가로·세로 모두 8px 이상 겹침. 둘 다 일반 흐름(공통 조상까지 `absolute`·`fixed`·`sticky` 없음)일 때만 본다. 높이를 잘못 준 막대나 음수 여백이 버튼을 덮을 때 생긴다. 슬라이더 안과 일부러 띄운 요소(배지, 떠 있는 버튼)는 보지 않는다. `data-overlap-ok`를 단 요소(디자인이 정한 겹침, 예: 히어로 위로 올라온 바로가기 판) 안의 버튼·링크는 그 요소 밖과의 겹침을 세지 않고, 그 요소가 바깥의 버튼·링크를 덮는 것은 그대로 잡는다 | C6 |
 | `b-squeezed` | 다섯 폭에서 글자 12자 이상인 글 요소(`p`, `li`, `h1`~`h4`, `dd`, `dt`, `figcaption`, `blockquote`)가 글자 6개 폭보다 좁은 칸에서 5줄 이상으로 접힘. 격자 칸 지정이 다른 규칙에 덮여 카드가 좁아질 때 생기며 가로 넘침이 없어 `b-overflow`로는 보이지 않는다 | C6 |
+| `b-svg-text` | 다섯 폭에서 보이는 `svg text`가 화면에 그려진 크기(글자 크기 × 그림이 줄어든 배율)로 12px 미만. `small-text`는 CSS에 적힌 값만 보므로 그림과 함께 줄어든 글자를 놓친다. `<img>`로 넣은 SVG 속 글자는 보지 못한다 | C15, MB 접근성·성능(글자 크기 하한) |
 | `b-swiper` | `.swiper` 가운데 `swiper-initialized`가 아닌 것이 있음. 슬라이더가 없는 페이지는 통과(정적 검사 `swiper-dcl`과 같은 조건부 규칙이고, 직접 만든 슬라이더는 `swiper-dcl`이 잡는다) | C11, C5 |
 | `b-header` | 1440에서 스크롤 0일 때 `is-scrolled`가 없고, 600px 스크롤하면 생기고, 0으로 돌아오면 사라지는지(헤더 자신·조상·자손 중 하나에 붙으면 인정) | C3 |
 | `b-mega` | 트리거가 없고 1440에서 보이는 `header nav` 링크가 1~4개이며 모두 같은 페이지 구역(`href="#id"`)으로 가면 한 페이지 랜딩으로 보고 통과한다. 그 밖에는 1440에서 `header nav [data-mega]`(없으면 `aria-controls` 버튼) 첫 항목에 hover하면 `aria-expanded="true"`, 헤더 `is-mega-open`, 또는 `aria-controls` 패널이 보이는지. 그 전에, 닫힌 판(`aria-controls` 대상과 `header .mega`) 안의 링크·버튼이 Tab 포커스를 받지 않는지(`visibility: hidden`, `display: none`, `inert`, `tabindex="-1"` 가운데 하나면 통과. `opacity: 0`만이면 실패) | C4 |
@@ -153,7 +154,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | C12 움직임 줄이기·움직임 속성 | `reduced-motion`, `hidden-rule`, `motion-props`, `b-reduced` |
 | C13 양방향 스크롤 등장 | `reveal-rules`(`unobserve`·`will-change`·Swiper와 첫 화면의 `.reveal` 같은 금지 모양만. 실제로 위아래 양방향 재생되는지는 사람·LLM 판정) |
 | C14 접근성 기본 | `form-label`, `form-consent`, `icon-name`, `skip-link`, `meta-description`, `tabpanel-empty` |
-| C15 글자 하한·다크 기본 부품 | `small-text`, `color-scheme`, `heading-line-height`, `korean-letter-spacing`, `korean-italic`, `serif-font` |
+| C15 글자 하한·다크 기본 부품 | `small-text`, `b-svg-text`, `color-scheme`, `heading-line-height`, `korean-letter-spacing`, `korean-italic`, `serif-font` |
 | C16 화면 문구 | 보지 않음(사람·LLM 판정) |
 
 ## 시험
