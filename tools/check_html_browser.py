@@ -20,6 +20,9 @@ SETTLE_MS = 400
 WAIT_MS = 2000
 SCROLL_PROBE_Y = 600
 INSTALL_HINT = "설치하려면: pip install playwright && python -m playwright install chromium"
+# webkit 은 사파리(아이폰의 모든 브라우저)와 같은 엔진이다. 파이어폭스와 함께 마지막에 한 번 더 볼 때 고른다.
+ENGINES = ("chromium", "webkit", "firefox")
+DEFAULT_ENGINE = ENGINES[0]
 
 
 class Unverifiable(Exception):
@@ -38,6 +41,7 @@ BROWSER_CHECKS = {
     "b-overlap": BrowserCheck("버튼·링크가 옆 요소와 겹침 375·960·1024·1100·1440(브라우저)", "C6"),
     "b-squeezed": BrowserCheck("좁은 칸에 찌그러진 글 375·960·1024·1100·1440(브라우저)", "C6"),
     "b-svg-text": BrowserCheck("줄어든 그림 속 12px 미만 글자 375·960·1024·1100·1440(브라우저)", "C15, html-mockup-build 접근성·성능(글자 크기 하한)"),
+    "b-legend-grid": BrowserCheck("사파리에서 묶음 이름(legend)이 선택지 옆 칸에 섞임 375·960·1024·1100·1440(브라우저)", "C6, html-mockup-build 브라우저 차이"),
     "b-swiper": BrowserCheck(".swiper 초기화(브라우저)", "C11, C5"),
     "b-header": BrowserCheck("스크롤 헤더 is-scrolled 전환(브라우저)", "C3"),
     "b-mega": BrowserCheck("1440 hover 메가메뉴(브라우저)", "C4"),
@@ -80,6 +84,22 @@ SVG_TEXT_JS = """[...document.querySelectorAll('svg text')].flatMap((el) => {
     const size = parseFloat(s.fontSize) * Math.hypot(drawn.b, drawn.d);
     return size < %d - 0.05 ? [text.slice(0, 24) + ' ' + size.toFixed(1) + 'px'] : [];
   })""" % SVG_TEXT_MIN_PX
+
+# 묶음 이름: 사파리 계열(webkit 27.2 에서 확인)은 격자인 fieldset 에 min-width 를 주면(칸이 줄어들게 하는 min-width: 0 이 흔하다)
+# legend 를 격자 칸 하나로 센다. min-width 가 기본값(min-content)이면 윗줄에 둔다. 크롬·파이어폭스는 늘 윗줄이다.
+# 크롬에서는 멀쩡해 보이므로 모양이 아니라 짜임으로 찾는다: 칸이 나란한 격자이고, legend 가 줄을 다 쓰지도 흐름에서 빠지지도 않은 것.
+LEGEND_GRID_JS = """[...document.querySelectorAll('fieldset > legend')].flatMap((legend) => {
+    const group = legend.parentElement; const s = getComputedStyle(legend);
+    const box = getComputedStyle(group); const outOfFlow = (style) => /absolute|fixed/.test(style.position);
+    if (!/grid/.test(box.display) || box.minWidth === 'min-content' || !group.checkVisibility({ visibilityProperty: true })) return [];
+    if (s.display === 'none' || outOfFlow(s) || s.float !== 'none') return [];
+    const columns = box.gridTemplateColumns.split(' ').length; const end = s.gridColumnEnd;
+    const reached = end.startsWith('span') ? parseInt(end.slice(4)) : parseInt(end) - 1;
+    if (s.gridColumnStart === '1' && (end === '-1' || reached >= columns)) return [];
+    const tops = [...group.children].filter((el) => el !== legend && !outOfFlow(getComputedStyle(el))).map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0).map((r) => Math.round(r.top));
+    return new Set(tops).size < tops.length ? [legend.textContent.trim().replace(/\\s+/g, ' ').slice(0, 24)] : [];
+  })"""
 
 # 겹침: 버튼·링크의 상자가, 조상도 자손도 아니고 바탕색이 있는 요소와 가로·세로 모두 8px 이상 겹친 것.
 # 둘 다 일반 흐름(공통 조상까지 absolute·fixed·sticky 없음)일 때만 본다. 일반 흐름의 상자는 원래 겹치지 않으므로
@@ -288,6 +308,7 @@ WIDTH_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerW
 SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
   squeezed: """ + SQUEEZED_JS + """,
   svgText: """ + SVG_TEXT_JS + """,
+  legends: """ + LEGEND_GRID_JS + """,
   overlaps: """ + OVERLAP_JS + """,
   brokenWords: """ + WORD_BREAK_JS + """,
   faint: """ + CONTRAST_JS + """,
@@ -430,8 +451,13 @@ def unverified_all(message: str) -> list:
     return [(UNVERIFIED, key, message, ()) for key in BROWSER_CHECKS]
 
 
-def launch(playwright):
-    """Playwright가 받아 둔 Chromium, 없으면 PC의 Chrome, Edge 순으로 연다."""
+def launch(playwright, engine: str = DEFAULT_ENGINE):
+    """Playwright가 받아 둔 Chromium, 없으면 PC의 Chrome, Edge 순으로 연다. 다른 엔진은 그 엔진만 연다(바꿔 열면 보지 않은 것을 본 것처럼 알린다)."""
+    if engine != DEFAULT_ENGINE:
+        try:
+            return getattr(playwright, engine).launch()
+        except Exception as error:
+            raise RuntimeError(f"{engine} 을 열지 못했습니다. 설치하려면: python -m playwright install {engine} — {one_line(error)[:80]}") from error
     errors = []
     for channel in (None, "chrome", "msedge"):
         try:
@@ -512,6 +538,14 @@ def judge_svg_text(survey: dict):
     if not found:
         return None
     return (f"그림이 줄어 {SVG_TEXT_MIN_PX}px보다 작게 그려진 글자가 {len(found)}곳 있습니다(좁은 폭에서 그림 속 글자를 키우거나, 빼고 HTML 글로 옮깁니다).", found)
+
+
+def judge_legend_grid(survey: dict):
+    found = group_by_width((w, text) for w, r in survey.items() for text in r.get("legends", []))
+    if not found:
+        return None
+    return (f"사파리에서 이름이 선택지 옆 칸으로 들어가는 fieldset 이 {len(found)}곳 있습니다"
+            "(legend 에 grid-column: 1 / -1 을 주거나, 격자를 fieldset 안쪽 div 에 겁니다).", found)
 
 
 def judge_overlap(survey: dict):
@@ -747,12 +781,12 @@ def run_all(browser, url: str) -> list:
         survey = survey_widths(browser, url, errors)
         found += (to_result("b-overflow", judge_overflow(survey)) + to_result("b-overlap", judge_overlap(survey))
                   + to_result("b-squeezed", judge_squeezed(survey)) + to_result("b-svg-text", judge_svg_text(survey))
-                  + to_result("b-swiper", judge_swiper(survey))
+                  + to_result("b-legend-grid", judge_legend_grid(survey)) + to_result("b-swiper", judge_swiper(survey))
                   + to_result("b-word-break", judge_word_break(survey)))
         found += guarded("b-contrast", lambda: judge_contrast(survey, dark_contrast(browser, url, errors)))
     except Exception as error:  # 페이지를 열지 못하면 폭별 조사에 기대는 항목이 모두 미검증
         found += [(UNVERIFIED, key, f"페이지를 열지 못했습니다: {one_line(error)}", ())
-                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-svg-text", "b-swiper", "b-word-break", "b-contrast")]
+                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-svg-text", "b-legend-grid", "b-swiper", "b-word-break", "b-contrast")]
     for key, check in (("b-header", check_header), ("b-mega", check_mega), ("b-drawer", check_drawer),
                        ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups),
                        ("b-menu-switch", check_menu_switch), ("b-img", check_images)):
@@ -763,14 +797,14 @@ def run_all(browser, url: str) -> list:
     return found
 
 
-def run_browser_checks(path: Path) -> list:
+def run_browser_checks(path: Path, engine: str = DEFAULT_ENGINE) -> list:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         return unverified_all(f"Playwright가 없어 브라우저 검사를 하지 못했습니다. {INSTALL_HINT}")
     try:
         with sync_playwright() as playwright:
-            browser = launch(playwright)
+            browser = launch(playwright, engine)
             try:
                 return run_all(browser, path.as_uri())
             finally:

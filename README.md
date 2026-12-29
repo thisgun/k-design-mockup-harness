@@ -27,6 +27,7 @@
 ```bash
 python tools/check_html.py index.html              # 정적 검사
 python tools/check_html.py index.html --browser    # Playwright가 있으면 브라우저 검사까지
+python tools/check_html.py index.html --browser --engine webkit    # 사파리 계열로 한 번 더(firefox 도 있음)
 ```
 
 ## 구성

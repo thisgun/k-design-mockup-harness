@@ -497,7 +497,7 @@ def test_main_undecodable_file_exit_2(capsys, tmp_path):
 
 def test_main_browser_results_are_merged(capsys, monkeypatch):
     fake = [(cb.ERROR, "b-mega", "열리지 않음", ()), (cb.UNVERIFIED, "b-dark", "멈춤", ())]
-    monkeypatch.setattr(ch, "run_browser_checks", lambda path: fake)
+    monkeypatch.setattr(ch, "run_browser_checks", lambda path, engine: fake)
     assert ch.main([str(FIXTURES / "good.html"), "--browser"]) == 1
     out = capsys.readouterr().out
     assert "[오류] 1440 hover 메가메뉴(브라우저): 열리지 않음" in out
@@ -507,7 +507,7 @@ def test_main_browser_results_are_merged(capsys, monkeypatch):
 def test_main_says_browser_checks_ran(capsys, monkeypatch):
     # 모델이 --browser가 실제로 돌았는지 출력만 보고 알 수 있어야 한다.
     fake = [(cb.ERROR, "b-mega", "열리지 않음", ()), (cb.UNVERIFIED, "b-dark", "멈춤", ())]
-    monkeypatch.setattr(ch, "run_browser_checks", lambda path: fake)
+    monkeypatch.setattr(ch, "run_browser_checks", lambda path, engine: fake)
     ch.main([str(FIXTURES / "good.html"), "--browser"])
     lines = capsys.readouterr().out.strip().splitlines()
     total = len(cb.BROWSER_CHECKS)
@@ -587,6 +587,67 @@ def test_text_shrunk_inside_a_drawing_is_reported_with_widths():
 
     assert "1곳" in message and details == ["압력계 7.0px (375·1024px)"]
     assert cb.judge_svg_text({375: {}, 1440: {"svgText": []}}) is None
+
+
+def test_a_group_name_beside_the_choices_in_safari_is_reported_with_widths():
+    survey = {375: {"legends": ["구분"]}, 1024: {}, 1440: {"legends": ["구분"]}}
+
+    message, details = cb.judge_legend_grid(survey)
+
+    assert "grid-column: 1 / -1" in message and details == ["구분 (375·1440px)"]
+    assert cb.judge_legend_grid({375: {}, 1440: {"legends": []}}) is None
+
+
+class FakeEngine:
+    """Playwright 의 브라우저 하나. 설치돼 있지 않으면 launch 가 예외를 낸다."""
+
+    def __init__(self, installed: bool):
+        self.installed, self.asked = installed, []
+
+    def launch(self, **options):
+        self.asked.append(options)
+        if not self.installed:
+            raise RuntimeError("Executable doesn't exist")
+        return self
+
+
+class FakePlaywright:
+    def __init__(self, **engines):
+        self.__dict__.update(engines)
+
+
+def test_the_asked_engine_is_opened_and_never_replaced_by_another_browser():
+    # 사파리 계열로 봐 달라고 했는데 크롬으로 바꿔 열면, 보지 않은 것을 통과로 알리게 된다
+    webkit, chromium = FakeEngine(installed=True), FakeEngine(installed=True)
+    assert cb.launch(FakePlaywright(webkit=webkit, chromium=chromium), "webkit") is webkit
+
+    missing = FakePlaywright(webkit=FakeEngine(installed=False), chromium=chromium)
+    with pytest.raises(RuntimeError) as error:
+        cb.launch(missing, "webkit")
+
+    assert "playwright install webkit" in str(error.value)
+    assert chromium.asked == []
+
+
+def test_main_passes_the_engine_and_names_it_in_the_browser_line(monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(ch, "run_browser_checks", lambda path, engine: asked.append(engine) or [])
+
+    ch.main([str(FIXTURES / "good.html"), "--browser"])
+    plain = capsys.readouterr().out
+    ch.main([str(FIXTURES / "good.html"), "--browser", "--engine", "webkit"])
+    webkit = capsys.readouterr().out
+
+    assert asked == ["chromium", "webkit"]
+    assert "브라우저 검사: 실행함(17항목" in plain
+    assert "브라우저 검사(webkit): 실행함(17항목" in webkit
+
+
+def test_engine_without_browser_is_refused_because_nothing_would_be_opened(capsys):
+    with pytest.raises(SystemExit) as stop:
+        ch.main([str(FIXTURES / "good.html"), "--engine", "webkit"])
+
+    assert stop.value.code == 2 and "--browser" in capsys.readouterr().err
 
 
 def test_words_split_across_lines_and_faint_text_are_reported_with_widths():
@@ -723,6 +784,9 @@ def test_real_browser_catches_broken_copy(tmp_path):
                                    'background: #fff"><li>관련 사이트</li></ul></div>'
                                    # 절반으로 줄어 7px 로 그려지는 그림 속 글자
                                    '<svg viewBox="0 0 200 40" width="100" height="20"><text y="20" font-size="14">압력계</text></svg>'
+                                   # 이름이 칸 하나를 차지하는 선택 묶음(사파리의 묶음 이름)
+                                   '<fieldset style="display: grid; min-width: 0; grid-template-columns: 1fr 1fr"><legend>구분</legend>'
+                                   '<label><input type="radio" name="k">가</label><label><input type="radio" name="k">나</label></fieldset>'
                                    # 파일 이름이 틀린 사진(사진)
                                    '<img src="img/no-such-photo.jpg" alt="" loading="lazy" width="60" height="60">'),
     ]
@@ -760,6 +824,29 @@ def test_real_browser_measures_drawing_text_at_the_size_it_is_drawn(tmp_path):
 
     assert set(found) == {"b-svg-text"}
     assert found["b-svg-text"][3] == ("줄어든 글 7.0px (375·960·1024·1100·1440px)",)
+
+
+def choice_group(name: str, css: str, legend_css: str = "") -> str:
+    choices = "".join(f'<label><input type="radio" name="{name}">{word}</label>' for word in ("하나", "둘", "셋"))
+    return f'<fieldset style="{css}"><legend style="{legend_css}">{name}</legend>{choices}</fieldset>'
+
+
+@needs_browser
+def test_real_browser_finds_a_legend_that_safari_puts_in_the_grid(tmp_path):
+    # 사파리는 min-width 를 바꾼 격자 fieldset 의 legend 를 격자 칸 하나로 센다. 크롬에서는 보이지 않으니 짜임으로 찾는다
+    columns = "display:grid;grid-template-columns:repeat(3,minmax(0,1fr))"
+    grid = columns + ";min-width:0"
+    one_column = choice_group("감춘 라디오", "display:grid;min-width:0").replace('type="radio"', 'type="radio" style="position:absolute;opacity:0"')
+    one_column = one_column.replace("<label>", "").replace("</label>", "")
+    groups = (choice_group("칸에 드는 이름", grid) + choice_group("줄을 다 쓰는 이름", grid, "grid-column:1/-1")
+              + choice_group("흐름에서 뺀 이름", grid, "position:absolute;width:1px;height:1px;overflow:hidden")
+              + choice_group("칸 수로 다 쓰는 이름", grid, "grid-column:1/span 3") + choice_group("폭을 그대로 둔 묶음", columns)
+              + one_column + choice_group("한 칸 격자", "display:grid;min-width:0") + choice_group("가로 줄", "display:flex")
+              + choice_group("숨긴 묶음", grid + ";visibility:hidden"))
+
+    found = browser_errors(tmp_path, load("good.html").replace("</main>", groups + "</main>", 1))
+
+    assert found["b-legend-grid"][3] == ("칸에 드는 이름 (375·960·1024·1100·1440px)",)
 
 
 @needs_browser

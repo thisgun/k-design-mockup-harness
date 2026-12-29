@@ -24,7 +24,7 @@ import check_html_svg as svg  # noqa: E402
 import check_html_typo as typo  # noqa: E402
 from check_html_assets import BUNDLED_ATTR, LATE_ATTR, bundle_assets, relocate  # noqa: E402
 from check_html_classes import index_classes  # noqa: E402
-from check_html_browser import BROWSER_CHECKS, run_browser_checks  # noqa: E402
+from check_html_browser import BROWSER_CHECKS, DEFAULT_ENGINE, ENGINES, run_browser_checks  # noqa: E402
 from check_html_css import (  # noqa: E402
     find_colors, is_token_selector, iter_value_declarations, line_of, mask_css, parse_css, split_selectors, strip_js_comments,
 )
@@ -797,7 +797,7 @@ def summary_line(found: list) -> str:
     return f"오류 {counts[ERROR]}개, 주의 {counts[WARN]}개, 미검증 {counts[UNVERIFIED]}개"
 
 
-def browser_line(found: list, browser_ran: bool) -> str:
+def browser_line(found: list, browser_ran: bool, engine: str = DEFAULT_ENGINE) -> str:
     """브라우저 검사가 실제로 돌았는지 한 줄로 알린다(출력만 보고 판단할 수 있게)."""
     if not browser_ran:
         return "브라우저 검사: 실행 안 함(--browser를 주지 않았습니다)"
@@ -805,11 +805,12 @@ def browser_line(found: list, browser_ran: bool) -> str:
     unverified = levels.count(UNVERIFIED)
     failed = len(levels) - unverified
     total = len(BROWSER_CHECKS)
-    return f"브라우저 검사: 실행함({total}항목 중 통과 {total - len(levels)}, 실패 {failed}, 미검증 {unverified})"
+    name = "" if engine == DEFAULT_ENGINE else f"({engine})"
+    return f"브라우저 검사{name}: 실행함({total}항목 중 통과 {total - len(levels)}, 실패 {failed}, 미검증 {unverified})"
 
 
-def format_text(path: Path, doc: Document, found: list, browser_ran: bool = False) -> list:
-    out = [f"검사 대상: {path} ({doc.line_count}줄)", browser_line(found, browser_ran)]
+def format_text(path: Path, doc: Document, found: list, browser_ran: bool = False, engine: str = DEFAULT_ENGINE) -> list:
+    out = [f"검사 대상: {path} ({doc.line_count}줄)", browser_line(found, browser_ran, engine)]
     if doc.files:
         out.append("함께 읽은 파일: " + ", ".join(f"{name} ({lines}줄)" for name, lines in doc.files))
     for level in (ERROR, WARN, UNVERIFIED):
@@ -849,13 +850,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="HTML 시안 검사(정적 검사 + 선택적 브라우저 검사)")
     parser.add_argument("file", type=Path, help="검사할 .html 파일")
     parser.add_argument("--browser", action="store_true", help="Playwright가 있으면 브라우저로 열어 동작을 검사한다")
+    parser.add_argument("--engine", choices=ENGINES, help="--browser 가 열 브라우저 엔진(기본 chromium, 사파리는 webkit)")
     parser.add_argument("--json", action="store_true", help="첫 줄에 결과 JSON(한 줄), 마지막 줄에 요약을 출력한다")
     parser.add_argument("--forbid-file", type=Path, help="줄마다 금지 단어 하나가 적힌 파일(# 줄은 주석)")
     return parser
 
 
 def main(argv: list | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.engine and not args.browser:
+        parser.error("--engine 은 --browser 와 함께 씁니다.")
+    engine = args.engine or DEFAULT_ENGINE
     try:
         doc = parse_document(read_text(args.file, "HTML 파일"), args.file.parent)
         forbid_words = read_forbid_words(args.forbid_file) if args.forbid_file else None
@@ -865,10 +871,10 @@ def main(argv: list | None = None) -> int:
         return 2
     found = run_static(doc, forbid_words)
     if args.browser:
-        found += [Finding(*result) for result in run_browser_checks(args.file.resolve())]
+        found += [Finding(*result) for result in run_browser_checks(args.file.resolve(), engine)]
     else:
         found += [Finding(UNVERIFIED, key, "--browser 없이 실행해 브라우저 검사를 하지 않았습니다.") for key in BROWSER_CHECKS]
-    lines = format_json(args.file, doc, found) if args.json else format_text(args.file, doc, found, args.browser)
+    lines = format_json(args.file, doc, found) if args.json else format_text(args.file, doc, found, args.browser, engine)
     print("\n".join(lines))
     return 1 if any(item.level == ERROR for item in found) else 0
 
