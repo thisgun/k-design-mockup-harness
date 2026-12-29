@@ -68,7 +68,7 @@ python evals/run_eval.py <시나리오id> <결과.html> [<결과2.html> ...] [--
 ```
 
 - 파일 하나가 실행(run) 한 번이다. 같은 모델로 `runs`번 만든 결과를 한꺼번에 주면 기준마다 통과율이 나온다. 파일 수가 `runs`와 다르면 안내 한 줄을 출력한다(오류 아님).
-- `--browser`: `browser: true`인 `tool` 기준에서 Playwright 브라우저 검사를 켠다. 주지 않으면 브라우저 항목 8개는 미검증으로 센다. 파일마다 약 20~30초, 인터넷 필요.
+- `--browser`: `browser: true`인 `tool` 기준에서 Playwright 브라우저 검사를 켠다. 주지 않으면 브라우저 항목은 모두 미검증으로 센다. 파일마다 약 20~30초, 인터넷 필요.
 - `--json`: 첫 줄에 결과 JSON 한 줄, 마지막 줄에 요약. 주요 키: `summary`(`code_passed`, `code_total`, `llm_passed`, `llm_total`, `needs_judgment`), `weighted_code_score`(코드 판정 기준만), `weighted_score`(판정이 난 모든 기준), `judgments`(판정 파일 경로 또는 `null`), `graders[]`(`passed`, `judged`, `pass_rate`, `needs_judgment`), `runs[].outcomes[]`의 `status`(`pass`/`fail`/`needs_judgment`).
 - `--judge-out <경로>`: `llm` 기준의 판정 요청 프롬프트(시나리오 프롬프트, 기대 카드 경로 또는 업종 항목, HTML 절대 경로, 루브릭, 답할 JSON 형식)를 그 파일에 쓴다. 이 파일을 판정용 LLM이나 사람에게 준다. 결과물 경로가 들어가므로 `evals/results/`나 `_workspace/`처럼 저장소에 올리지 않는 곳에 둔다.
 - `--judgments <판정.json>`: 판정자가 `--judge-out`의 「답 형식」대로 돌려준 JSON을 읽어, 답이 있는 `llm` 기준 × 실행의 "판정 필요"를 통과/실패로 바꾸고 통과율·가중 점수에 합친다. 파일은 `--judge-out` 때와 **같은 순서**로 준다.

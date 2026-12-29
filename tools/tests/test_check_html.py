@@ -936,6 +936,16 @@ def test_real_browser_word_break_skips_text_hidden_for_screen_readers_without_th
 
 
 @needs_browser
+def test_real_browser_word_break_skips_chinese_and_japanese_which_have_no_spaces(tmp_path):
+    # 띄어쓰기가 없는 말은 문장이 통째로 「낱말」이 되어, 줄이 바뀌는 것이 당연한데도 끊김으로 잡혔다
+    lines = ('<section><div style="width: 90px"><p lang="zh">综合服务窗口提供电话翻译。</p>'
+             '<p lang="ja">電話で通訳をご案内します。</p></div></section>')
+    text = load("good.html").replace("</main>", lines + "</main>", 1)
+
+    assert "b-word-break" not in browser_errors(tmp_path, text)
+
+
+@needs_browser
 @pytest.mark.parametrize("hide", ['hidden', 'style="display: none"'])
 def test_real_browser_word_break_also_measures_hidden_tab_panels(tmp_path, hide):
     # 탭은 한 번에 패널 하나만 보여 주므로, 처음 화면에 숨은 패널의 끊김도 재야 한다

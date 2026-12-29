@@ -119,7 +119,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | key | 판정 | 근거 |
 |---|---|---|
 | `b-console` | 모든 검사 중 생긴 콘솔 `error`와 페이지 스크립트 예외 | C9 |
-| `b-overflow` | 320과 다섯 폭에서 `document.documentElement.scrollWidth > innerWidth`. 320에서는 이것만 잰다(다른 측정까지 넓히면 실행 시간과 새 오판정이 늘어서) | C6, MB 기준 폭(최소 320), FP §5 ⑤ |
+| `b-overflow` | 320과 다섯 폭에서 `document.documentElement.scrollWidth > innerWidth`. 320에서는 이것만 잰다(다른 측정까지 넓히면 실행 시간과 새 오판정이 늘어서). 같은 폭에서 `html`·`body`·`main`의 `overflow-x`와 등장 연출의 이동을 잠깐 끄고, 화면 가장자리를 2px 넘게 벗어난 글·단추·링크·입력 칸·사진도 찾는다. `main`에 `overflow-x: clip`을 걸면 넘친 글이 잘려도 `scrollWidth`는 그대로이기 때문이다. 붙박이(`fixed`) 머리와 하단 바에서 걸쳐 잘린 것도 잡는다. 스스로 자르거나 넘기는 조상(`overflow`가 `visible`이 아님, `clip-path`, 슬라이더, `dialog`, `.sr-only`) 안, 화면 안에 있는 칸의 말줄임, `aria-hidden` 장식, `alt=""`인 사진, 안 보이는 요소, 화면 밖으로 통째로 치운 붙박이 판과 스킵 링크는 뺀다 | C6, MB 기준 폭(최소 320), FP §5 ⑤ |
 | `b-overlap` | 다섯 폭에서 버튼·링크(`button`, `a[href]`)의 상자가, 조상도 자손도 아니고 바탕색이 있는 요소와 가로·세로 모두 8px 이상 겹침. 둘 다 일반 흐름(공통 조상까지 `absolute`·`fixed`·`sticky` 없음)일 때만 본다. 높이를 잘못 준 막대나 음수 여백이 버튼을 덮을 때 생긴다. 슬라이더 안과 일부러 띄운 요소(배지, 떠 있는 버튼)는 보지 않는다. `data-overlap-ok`를 단 요소(디자인이 정한 겹침, 예: 히어로 위로 올라온 바로가기 판) 안의 버튼·링크는 그 요소 밖과의 겹침을 세지 않고, 그 요소가 바깥의 버튼·링크를 덮는 것은 그대로 잡는다 | C6 |
 | `b-squeezed` | 다섯 폭에서 글자 12자 이상인 글 요소(`p`, `li`, `h1`~`h4`, `dd`, `dt`, `figcaption`, `blockquote`)가 글자 6개 폭보다 좁은 칸에서 5줄 이상으로 접힘. 격자 칸 지정이 다른 규칙에 덮여 카드가 좁아질 때 생기며 가로 넘침이 없어 `b-overflow`로는 보이지 않는다 | C6 |
 | `b-svg-text` | 다섯 폭에서 보이는 `svg text`가 화면에 그려진 크기(글자 크기 × 그림이 줄어든 배율)로 12px 미만. `small-text`는 CSS에 적힌 값만 보므로 그림과 함께 줄어든 글자를 놓친다. `<img>`로 넣은 SVG 속 글자는 보지 못한다 | C15, MB 접근성·성능(글자 크기 하한) |
@@ -129,7 +129,7 @@ python tools/check_html.py <파일.html> [--browser] [--json] [--forbid-file <�
 | `b-drawer` | 375에서 보이는 `[aria-controls][aria-expanded]`(dialog를 가리키는 것 우선, 여럿이면 이름에 「메뉴」·menu가 있는 것, 없으면 대상 dialog에 `drawer` 클래스가 있는 것, 그래도 없으면 첫 번째)를 누르면 `dialog[open]`, 왼쪽에 붙음, 딤 클릭으로 닫힘, Esc로 닫힘 | C6, MB 모바일 사이드메뉴 |
 | `b-reduced` | `reduced_motion="reduce"`에서 자동 재생 슬라이더의 정지·멈춤·재생·pause·play 버튼(`data-autoplay-toggle` 속성이 있는 것, 슬라이더 `.swiper` 안, `aria-controls`로 슬라이더를 가리키는 것, 또는 부모·조부모의 자식으로 `.swiper`가 있는 같은 칸)이 보이지 않는지. 클래스 이름은 보지 않고 영문은 낱말 경계로 본다(「제품 영상 재생」 같은 슬라이더 밖 단추는 대상이 아니다) | C12 |
 | `b-dark` | 1440(라이트 설정)에서 다크 토글을 최대 두 번 눌러 `data-theme="dark"`가 되는지 | C7 |
-| `b-word-break` | 다섯 폭에서 `keep-all`이 걸린 글의 낱말(공백으로 나눈 2~20자. 주소·번호처럼 `@`·`:`·`_`·`-`·`//`가 든 것은 뺀다)이 두 줄에 걸친 곳. 칸이 낱말보다 좁거나, 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」)이다. 처음 화면에 숨은 탭 패널(`role="tabpanel"`)은 재는 동안만 펼쳐서 본다. 슬라이더 안과, 클래스와 상관없이 눈에만 감춘 글(`clip: rect(0 0 0 0)`, `clip-path: inset(50%)`, 넘침을 감춘 1px 상자 안)은 보지 않는다 | C6, KT 1절 |
+| `b-word-break` | 다섯 폭에서 `keep-all`이 걸린 글의 낱말(공백으로 나눈 2~20자. 주소·번호처럼 `@`·`:`·`_`·`-`·`//`가 든 것과, 띄어쓰기가 없는 중국어·일본어는 뺀다)이 두 줄에 걸친 곳. 칸이 낱말보다 좁거나, 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」)이다. 처음 화면에 숨은 탭 패널(`role="tabpanel"`)은 재는 동안만 펼쳐서 본다. 슬라이더 안과, 클래스와 상관없이 눈에만 감춘 글(`clip: rect(0 0 0 0)`, `clip-path: inset(50%)`, 넘침을 감춘 1px 상자 안)은 보지 않는다 | C6, KT 1절 |
 | `b-contrast` | 라이트 다섯 폭과 다크(`prefers-color-scheme: dark`) 1440에서, 화면에 그려진 글자색과 그 글을 덮은 가장 가까운 칠한 바탕색의 대비가 4.5(큰 글자 3) 미만인 곳. 큰 글자는 24px 이상, 또는 굵기 700 이상이면서 18.66px 이상이다. 색은 캔버스에 칠해 RGB로 읽는다(oklch 등도 맞게 잰다). 기준에 못 미친 글은 화면 안으로 옮겨 그 자리에 실제로 겹쳐 그려진 요소(`elementsFromPoint`)로 바탕을 다시 확인한다. 히어로처럼 바탕 그림을 형제 층에 둔 짜임을 잘못 재지 않으려는 것이다. 바탕에 그림·그라데이션이나 칠한 가상 요소가 있는 글, 화면 안으로 옮길 수 없는 글(평소 숨은 건너뛰기 링크), 머리(히어로 위에 투명하게 겹친다), 슬라이더, 대화상자, 반투명 글자는 뺀다 | C7, MB 접근성 |
 | `b-popup-offscreen` | 375·1440에서 맨 아래로 내린 채 꼬리의 펼침 단추(`aria-haspopup`·`aria-expanded`)를 하나씩 눌러, 새로 뜬 떠 있는 요소(`absolute`·`fixed`)가 화면 위아래 밖으로 나가는지. 흐름 안에서 펼쳐지는 접이식 칸은 보지 않는다 | C6, MB 꼬리의 펼침 목록 |
 | `b-menu-switch` | 959에서 머리에 사이드메뉴 햄버거가 보이고, 960에서 머리 nav의 주메뉴(`a[href]`·`button`)가 하나 이상 보이며 그 햄버거는 보이지 않는지. 햄버거는 959에서 `b-drawer`와 같은 기준(머리 안으로 좁힘)으로 고르고, 그 단추의 `aria-controls` 대상을 가리키는 머리 안 단추를 두 폭에서 센다. `[data-mega]`가 붙은 전체 카테고리 단추는 960 이상에서도 주 메뉴 옆에 남을 수 있어 세지 않는다. 「보인다」는 크기 1px 넘게 화면 안에 그려지고 `checkVisibility`(자신과 조상의 `display`·`visibility`·`opacity`)를 통과한 것. 어느 폭에서 가로 메뉴도 햄버거도 보이지 않으면(예: 가로 메뉴를 1024에서야 보임) 메시지가 그렇게 알린다 | C4, C6, MB 반응형(메뉴 전환 960px) |
@@ -169,7 +169,7 @@ python -m pytest tools/tests --cov=tools --cov-report=term-missing      # pytest
 
 ## 한계 (이 도구가 통과시켜도 사람이 봐야 하는 것)
 
-- **숨겨서 감추기는 정적 검사로 못 잡는다.** `display: none`, `visibility: hidden`, `opacity: 0`, `overflow: hidden`(특히 `html`·`body`에 걸면 `b-overflow`도 통과한다), 화면 밖 위치로 문제를 가리는 것은 판정하지 않는다. 참고 키트처럼 이 속성들을 금지하면 정상 시안(닫힌 패널, 스크린리더 전용 글자)까지 오류가 되어서 넣지 않았다.
+- **숨겨서 감추기는 정적 검사로 못 잡는다.** `display: none`, `visibility: hidden`, `opacity: 0`, `overflow: hidden`(`html`·`body`·`main`에 건 것은 `b-overflow`가 잠깐 끄고 보지만, 그 안의 다른 칸에 건 것은 일부러 자른 것으로 본다), 화면 밖 위치로 문제를 가리는 것은 판정하지 않는다. 참고 키트처럼 이 속성들을 금지하면 정상 시안(닫힌 패널, 스크린리더 전용 글자)까지 오류가 되어서 넣지 않았다.
 - 시맨틱 검사는 태그가 있는지만 본다. 빈 `<nav>`나 보이지 않게 숨긴 `<h1>`도 통과한다.
 - 색 리터럴: `url(data:image/svg+xml,…fill='%23fff')`처럼 URL 안에 넣은 색, 문자열을 이어 붙여 만든 색(`'#' + hex`), 위에 적은 형태 밖의 JS 스타일 지정은 못 잡는다. 반대로 토큰 선택자를 `:root` 계열로만 인정하므로 `html[data-theme="dark"]`나 `[data-theme="dark"]`에 둔 토큰은 오류로 나온다(규칙 문서가 `:root`를 요구한다). 이름 값을 받는 속성(`animation`, `font`, `grid`, `counter` 등) 밖에서 색 이름과 같은 사용자 정의 이름을 쓰면 오탐한다.
 - 외부 주소: 스크립트가 실행 중 만드는 요청(`fetch`, 동적 `<script>`), `meta`의 `og:image` 같은 주소는 보지 않는다. 실제 요청은 `--browser`의 콘솔 오류로만 간접 확인된다.

@@ -95,6 +95,84 @@ def test_real_browser_reports_a_box_that_only_overflows_at_320(tmp_path):
     assert results["b-overflow"][3] == ("320px: scrollWidth 350 > innerWidth 320",)
 
 
+# main 에 overflow-x: clip 을 걸면 가로 스크롤이 생기지 않아, 넘친 글과 단추가 잘려도 scrollWidth 로는 보이지 않는다.
+CLIP_MAIN = "<style>main { overflow-x: clip; }</style></head>"
+
+
+def overflow_details(tmp_path, body: str, head: str = CLIP_MAIN) -> tuple:
+    page = tmp_path / "clipped.html"
+    page.write_text(mutate("</main>", body + "</main>").replace("</head>", head, 1), encoding="utf-8")
+    results = {r[1]: r for r in cb.run_browser_checks(page) if r[0] == cb.ERROR}
+    return results["b-overflow"][3] if "b-overflow" in results else ()
+
+
+def test_content_cut_by_the_clip_is_reported_even_when_the_page_does_not_scroll():
+    survey = {375: {"scrollWidth": 375, "innerWidth": 375, "cut": ["검색하기 (find)"]},
+              1440: {"scrollWidth": 1440, "innerWidth": 1440, "cut": []}}
+    message, found = cb.judge_overflow(survey)
+    assert found == ["검색하기 (find) (375px)"] and "잘린" in message
+
+
+@needs_browser
+def test_real_browser_reports_text_and_controls_cut_by_a_clipping_main(tmp_path):
+    body = ('<section id="find"><div class="reveal" style="opacity: 0; width: 420px; display: flex; justify-content: space-between">'
+            '<span>앞 글</span><button type="button">검색하기</button></div></section>')
+    assert overflow_details(tmp_path, body) == ("검색하기 (find) (320·375px)",)
+
+
+def cut_texts(tmp_path, bodies: list, width: int = 375) -> list:
+    """한 브라우저로 여러 본문을 차례로 열어 잘린 글 목록만 잰다(항목마다 전체 검사를 돌리면 1분 넘게 걸린다)."""
+    from playwright.sync_api import sync_playwright
+    found = []
+    with sync_playwright() as playwright:
+        browser = cb.launch(playwright)
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        for body in bodies:
+            page.set_content(f'<!doctype html><style>body {{ margin: 0 }} main {{ overflow-x: clip }}</style><main><section id="s">{body}</section></main>')
+            before = page.evaluate("document.documentElement.outerHTML")
+            found.append(page.evaluate(f"() => {cb.CUT_JS}"))
+            assert page.evaluate("document.documentElement.outerHTML") == before, "재고 나면 문서를 그대로 되돌린다"
+        browser.close()
+    return found
+
+
+WIDE = "width: 600px; display: flex; justify-content: flex-end"
+MUST_CATCH = {
+    "입력 칸": f'<div style="{WIDE}"><input placeholder="동네 이름"></div>',
+    "여러 줄 입력 칸": f'<div style="{WIDE}"><textarea placeholder="궁금한 점"></textarea></div>',
+    "사진": f'<div style="{WIDE}"><img alt="대표 메뉴" width="120" height="90" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>',
+    "말줄임 글": f'<div style="{WIDE}"><p style="width: 120px; overflow: hidden; text-overflow: ellipsis">말줄임이 걸린 긴 제목</p></div>',
+    "붙어 있는 머리의 단추": f'<header style="position: fixed; top: 0; left: 0; {WIDE}; width: 400px"><button>매장 찾기</button></header>',
+    "옆에서 들어오는 연출": '<p class="reveal" style="opacity: 0; transform: translateX(-20px); width: 500px; text-align: right">끝이 잘린 글</p>',
+}
+MUST_IGNORE = {
+    "옆으로 넘기는 표": '<div style="overflow-x: auto"><p style="width: 1600px; text-align: right">넓은 표</p></div>',
+    "흐르는 장식 글": '<p aria-hidden="true" style="width: 1600px; text-align: right">장식</p>',
+    "일부러 자른 칸": '<div style="overflow: hidden"><p style="width: 1600px; text-align: right">자른 글</p></div>',
+    "자기 글만 줄이는 말줄임": '<p style="width: 200px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">'
+                               '칸은 화면 안에 있고 글만 길어서 끝이 점 세 개로 줄어드는 아주 긴 제목입니다 정말로 깁니다</p>',
+    "왼쪽 밖에 둔 글": '<a href="#s" style="position: absolute; left: -9999px">건너뛰기</a>',
+    "화면 밖 붙박이 판": '<aside style="position: fixed; top: 0; left: 100%; width: 300px"><button>닫기</button></aside>',
+    "안 보이는 판": '<div style="position: absolute; left: 100%; width: 300px; opacity: 0"><button>숨은 단추</button></div>',
+    "연출 안에서 가운데 맞춘 단추": '<div class="reveal" style="position: relative; height: 60px"><button style="position: absolute; left: 50%; '
+                                    'width: 300px; transform: translateX(-50%)">가운데 단추</button></div>',
+    "장식 사진": f'<div style="{WIDE}"><img alt="" width="120" height="90" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>',
+    "슬라이더": f'<div class="swiper" style="overflow: hidden"><div style="{WIDE}"><button>다음 장</button></div></div>',
+}
+
+
+@needs_browser
+def test_real_browser_finds_every_kind_of_cut_content_and_restores_the_page(tmp_path):
+    missed = [name for name, found in zip(MUST_CATCH, cut_texts(tmp_path, list(MUST_CATCH.values()))) if not found]
+    assert missed == []
+
+
+@needs_browser
+def test_real_browser_ignores_scrollable_decorative_and_deliberately_hidden_content(tmp_path):
+    wrong = {name: found for name, found in zip(MUST_IGNORE, cut_texts(tmp_path, list(MUST_IGNORE.values()))) if found}
+    assert wrong == {}
+
+
 # ── 8. 머리의 테마 메타와 다크 미디어 토큰(theme-meta) ──
 
 COLOR_SCHEME_META = '<meta name="color-scheme" content="light dark">\n'

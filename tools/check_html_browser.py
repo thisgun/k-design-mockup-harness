@@ -34,7 +34,7 @@ class BrowserCheck:
 
 BROWSER_CHECKS = {
     "b-console": BrowserCheck("콘솔 오류(브라우저)", "C9"),
-    "b-overflow": BrowserCheck("가로 넘침 320·375·960·1024·1100·1440(브라우저)", "C6, html-from-prompt §5 ⑤"),
+    "b-overflow": BrowserCheck("가로 넘침·화면 밖으로 잘린 글 320·375·960·1024·1100·1440(브라우저)", "C6, html-from-prompt §5 ⑤"),
     "b-overlap": BrowserCheck("버튼·링크가 옆 요소와 겹침 375·960·1024·1100·1440(브라우저)", "C6"),
     "b-squeezed": BrowserCheck("좁은 칸에 찌그러진 글 375·960·1024·1100·1440(브라우저)", "C6"),
     "b-svg-text": BrowserCheck("줄어든 그림 속 12px 미만 글자 375·960·1024·1100·1440(브라우저)", "C15, html-mockup-build 접근성·성능(글자 크기 하한)"),
@@ -131,6 +131,7 @@ OVERLAP_JS = """(() => {
 # 칸이 낱말보다 좁거나(「38,00 / 0원」), 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」 — keep-all 이어도 꺾인다)이다.
 # 처음 화면에 숨은 탭 패널도 재는 동안만 펼쳤다가 되돌린다(탭을 누르면 보일 글이다).
 # 눈에만 감춘 글(클래스 없이 clip·1px 상자로 줄인 표 머리 등)은 화면 읽기 프로그램만 읽으므로 뺀다.
+# 중국어·일본어는 띄어쓰기가 없어 문장이 통째로 「낱말」이 되므로 뺀다(한글이 섞인 낱말은 그대로 본다).
 WORD_BREAK_LIMIT = 12
 WORD_BREAK_JS = """(() => {
     const shown = [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => getComputedStyle(p).display === 'none')
@@ -148,6 +149,7 @@ WORD_BREAK_JS = """(() => {
         || host.closest('.swiper, [aria-hidden="true"], .sr-only, script, style, textarea, template') || clipped(host)) continue;
       for (const match of (node.nodeValue || '').matchAll(/\\S+/g)) {
         const word = match[0]; if (word.length < 2 || word.length > 20 || /[@:_-]|\\/\\//.test(word)) continue;
+        if (/[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}]/u.test(word) && !/\\p{Script=Hangul}/u.test(word)) continue;
         range.setStart(node, match.index); range.setEnd(node, match.index + word.length);
         const tops = new Set([...range.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top)));
         if (tops.size > 1) { const box = host.closest('[data-section], [id]');
@@ -239,7 +241,49 @@ FOOTER_POPUP_JS = """async (settleMs) => {
   return [...new Set(out)];
 }"""
 
-WIDTH_JS = "() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })"
+# 잘린 글: main(이나 html·body)에 overflow-x: clip·hidden 을 걸면 가로 스크롤이 생기지 않아, 화면 밖으로 나간 글과 단추가
+# 잘려도 scrollWidth 로는 보이지 않는다. 그 숨김과 등장 연출을 잠깐 끄고, 화면 가장자리를 넘은 글·단추·입력 칸·사진을 찾는다.
+# 스스로 자르거나 넘기는 조상(표의 가로 넘기기, 슬라이더, 흐르는 띠) 안, aria-hidden 장식, 대체 글이 빈 사진, 안 보이는 요소,
+# 화면 밖으로 통째로 치운 것(스킵 링크, 닫힌 붙박이 판)은 일부러 한 것이라 뺀다.
+# 입력 칸과 사진은 브라우저 기본 스타일이 overflow: clip·auto 라 자기 자신의 값은 보지 않고 조상만 본다. 글은 담은 칸이
+# 화면 안에 있을 때만 그 칸의 overflow 를 본다(말줄임). 칸째 밖으로 나갔으면 잘린 것이다.
+# 등장 연출은 .reveal 자신의 이동만 끈다. 그 안의 transform 은 가운데 맞춤 같은 배치일 수 있다.
+CUT_EDGE_PX = 2
+CUT_LIMIT = 6
+CUT_JS = """(() => {
+    const roots = [document.documentElement, document.body, ...document.querySelectorAll('main')];
+    const style = document.createElement('style');
+    style.textContent = 'html, body, main { overflow-x: visible !important; } .reveal { opacity: 1 !important; transform: none !important; clip-path: none !important; '
+      + 'translate: none !important; scale: none !important; transition: none !important; animation: none !important; }';
+    document.head.appendChild(style);
+    const crosses = (r) => r.width > 1 && r.height > 1 && r.right > 0 && (r.right > innerWidth + %(edge)d || r.left < -%(edge)d);
+    const intended = (from, box) => { for (let n = from; n && !roots.includes(n); n = n.parentElement) { const s = getComputedStyle(n);
+      if (s.overflowX !== 'visible' || s.clipPath !== 'none' || n.matches('.swiper, dialog, [aria-hidden="true"], .sr-only')
+        || (s.position === 'fixed' && box.left >= innerWidth)) return true; } return false; };
+    const seen = (el) => !el.closest('[aria-hidden="true"]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const name = (el, text) => { const box = el.closest('[data-section], [id]');
+      return (text.trim().replace(/\\s+/g, ' ').slice(0, 24) || el.tagName.toLowerCase())
+        + ' (' + ((box && (box.dataset.section || box.id)) || el.tagName.toLowerCase()) + ')'; };
+    const found = []; const range = document.createRange();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const host = node.parentElement;
+      if (!node.nodeValue.trim() || host.closest('script, style, template, noscript, svg')) continue;
+      range.selectNodeContents(node);
+      const out = [...range.getClientRects()].find(crosses);
+      if (out && seen(host) && !intended(crosses(host.getBoundingClientRect()) ? host.parentElement : host, out)) found.push(name(host, node.nodeValue));
+    }
+    for (const el of document.querySelectorAll('button, a[href], input, select, textarea, img:not([alt=""])')) {
+      const box = el.getBoundingClientRect();
+      if (crosses(box) && seen(el) && !intended(el.parentElement, box)) {
+        found.push(name(el, el.innerText || el.getAttribute('aria-label') || el.alt || el.placeholder || '')); }
+    }
+    style.remove();
+    return [...new Set(found)].slice(0, %(limit)d);
+  })()""" % {"edge": CUT_EDGE_PX, "limit": CUT_LIMIT}
+
+WIDTH_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
+  cut: """ + CUT_JS + """ })"""
 
 SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
   squeezed: """ + SQUEEZED_JS + """,
@@ -249,7 +293,9 @@ SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, inner
   faint: """ + CONTRAST_JS + """,
   swipers: document.querySelectorAll('.swiper').length,
   idle: [...document.querySelectorAll('.swiper')].filter((el) => !el.classList.contains('swiper-initialized'))
-    .map((el) => el.dataset.slider || el.className.slice(0, 40)) })"""
+    .map((el) => el.dataset.slider || el.className.slice(0, 40)),
+  // 연출을 껐다 켜면 전환이 다시 돌므로 맨 끝에 잰다
+  cut: """ + CUT_JS + """ })"""
 
 HEADER_SCROLLED_JS = """() => { const el = document.querySelector('.is-scrolled'); const h = document.querySelector('header');
   return !!el && !!h && (el === h || el.contains(h) || h.contains(el)); }"""
@@ -442,8 +488,16 @@ def survey_widths(browser, url: str, errors: list) -> dict:
 
 
 def judge_overflow(survey: dict):
+    """가로 스크롤이 생기는 폭과, 스크롤은 없지만 화면 밖으로 잘린 글·단추를 함께 본다."""
     over = [f"{w}px: scrollWidth {r['scrollWidth']} > innerWidth {r['innerWidth']}" for w, r in survey.items() if r["scrollWidth"] > r["innerWidth"]]
-    return (f"가로로 넘치는 폭이 {len(over)}개 있습니다.", over) if over else None
+    cut = group_by_width((w, text) for w, r in survey.items() for text in r.get("cut", []))
+    if not over and not cut:
+        return None
+    messages = [f"가로로 넘치는 폭이 {len(over)}개 있습니다."] if over else []
+    if cut:
+        messages.append(f"화면 밖으로 잘린 글·단추가 {len(cut)}곳 있습니다(main 의 overflow-x: clip 은 스크롤만 없앤다. "
+                        "격자 칸은 minmax(0, 1fr), flex 자식은 min-width: 0 으로 줄어들게 합니다).")
+    return " ".join(messages), over + cut
 
 
 def judge_squeezed(survey: dict):
