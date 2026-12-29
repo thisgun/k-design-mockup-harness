@@ -34,4 +34,5 @@ jobs:
       - name: Run browser tests
         env:
           CHECK_HTML_BROWSER: "1"
-        run: python -m pytest tools/tests/test_check_html.py -p no:cacheprovider -q
+        # 파일을 하나씩 적지 않고 폴더째 돌린다. 브라우저 시험이 다른 파일에 늘어도 빠지지 않게 하려는 것이다.
+        run: python -m pytest tools/tests -p no:cacheprovider -q
