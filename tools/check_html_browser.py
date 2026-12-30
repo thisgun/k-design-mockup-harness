@@ -151,6 +151,7 @@ OVERLAP_JS = """(() => {
 # 칸이 낱말보다 좁거나(「38,00 / 0원」), 가운뎃점·빗금이 줄바꿈 자리가 된 것(「사료 / ·간식」 — keep-all 이어도 꺾인다)이다.
 # 처음 화면에 숨은 탭 패널도 재는 동안만 펼쳤다가 되돌린다(탭을 누르면 보일 글이다).
 # 눈에만 감춘 글(클래스 없이 clip·1px 상자로 줄인 표 머리 등)은 화면 읽기 프로그램만 읽으므로 뺀다.
+# 여는 괄호 앞과 닫는 괄호 뒤는 칸이 넉넉해도 브라우저가 줄을 바꾸는 자리라 세지 않는다(「넉넉한 채 / (온돌방)」).
 # 중국어·일본어는 띄어쓰기가 없어 문장이 통째로 「낱말」이 되므로 뺀다(한글이 섞인 낱말은 그대로 본다).
 WORD_BREAK_LIMIT = 12
 WORD_BREAK_JS = """(() => {
@@ -161,6 +162,13 @@ WORD_BREAK_JS = """(() => {
     const clipped = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n);
       if (s.clip === 'rect(0px, 0px, 0px, 0px)' || s.clipPath === 'inset(50%%)') return true;
       const b = n.getBoundingClientRect(); if (b.width <= 1 && b.height <= 1 && s.overflow !== 'visible') return true; } return false; };
+    const topOf = (node, at) => { range.setStart(node, at); range.setEnd(node, at + 1);
+      const b = [...range.getClientRects()].find((r) => r.width > 0); return b ? Math.round(b.top) : null; };
+    const splitsInside = (node, start, word) => { let before = null;
+      for (let i = 0; i < word.length; i += 1) { const top = topOf(node, start + i); if (top === null) continue;
+        if (before !== null && top !== before && !/[(\\[{「『《〈（［｛【〔]/.test(word[i]) && !/[)\\]}」』》〉）］｝】〕]/.test(word[i - 1])) return true;
+        before = top; }
+      return false; };
     try {
     for (let node = walker.nextNode(); node && found.length < %d; node = walker.nextNode()) {
       const host = node.parentElement; if (!host) continue;
@@ -172,7 +180,7 @@ WORD_BREAK_JS = """(() => {
         if (/[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}]/u.test(word) && !/\\p{Script=Hangul}/u.test(word)) continue;
         range.setStart(node, match.index); range.setEnd(node, match.index + word.length);
         const tops = new Set([...range.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top)));
-        if (tops.size > 1) { const box = host.closest('[data-section], [id]');
+        if (tops.size > 1 && splitsInside(node, match.index, word)) { const box = host.closest('[data-section], [id]');
           found.push(word + ' (' + ((box && (box.dataset.section || box.id)) || host.tagName.toLowerCase()) + ')'); break; }
       }
     }

@@ -1032,6 +1032,24 @@ def test_real_browser_word_break_skips_chinese_and_japanese_which_have_no_spaces
     assert "b-word-break" not in browser_errors(tmp_path, text)
 
 
+def narrow_line(width: int, words: str) -> str:
+    line = f'<section><div style="width: {width}px; font: 16px sans-serif"><p>{words}</p></div></section>'
+    return load("good.html").replace("</main>", line + "</main>", 1)
+
+
+@needs_browser
+@pytest.mark.parametrize("words", ["요금은 넉넉한 채(온돌방)", "방은 「온돌방」이라고 불러요"])
+def test_real_browser_word_break_allows_the_break_a_browser_makes_beside_brackets(tmp_path, words):
+    # keep-all 이어도 여는 괄호 앞과 닫는 괄호 뒤는 줄이 바뀌는 자리다. 칸이 낱말보다 훨씬 넓어도 꺾이고, 읽는 데도 걸리지 않는다
+    assert "b-word-break" not in browser_errors(tmp_path, narrow_line(130, words))
+
+
+@needs_browser
+@pytest.mark.parametrize("width, words", [(40, "채(온돌방하나)"), (50, "사료·간식은")])
+def test_real_browser_word_break_still_catches_a_split_that_is_not_beside_a_bracket(tmp_path, width, words):
+    assert "b-word-break" in browser_errors(tmp_path, narrow_line(width, words))
+
+
 @needs_browser
 @pytest.mark.parametrize("hide", ['hidden', 'style="display: none"'])
 def test_real_browser_word_break_also_measures_hidden_tab_panels(tmp_path, hide):
