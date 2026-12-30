@@ -10,7 +10,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-ERROR, UNVERIFIED = "오류", "미검증"
+from check_html_page_color import PAGE_COLOR_JS, judge_page_color
+
+ERROR, WARN, UNVERIFIED = "오류", "주의", "미검증"
 WIDTHS = (375, 960, 1024, 1100, 1440)
 # 가로 넘침만 더 좁은 폭에서도 잰다. 다른 측정까지 넓히면 실행 시간이 늘고 새 오판정이 생긴다.
 OVERFLOW_ONLY_WIDTHS = (320,)
@@ -33,6 +35,7 @@ class Unverifiable(Exception):
 class BrowserCheck:
     title: str
     basis: str
+    level: str = ERROR
 
 
 BROWSER_CHECKS = {
@@ -50,6 +53,7 @@ BROWSER_CHECKS = {
     "b-dark": BrowserCheck("다크 토글 → data-theme=\"dark\"(브라우저)", "C7"),
     "b-word-break": BrowserCheck("낱말 하나가 두 줄로 끊김 375·960·1024·1100·1440(브라우저)", "C6, korean-typography 1절"),
     "b-contrast": BrowserCheck("글자와 바탕의 대비 4.5(큰 글자 3) 미만, 라이트 다섯 폭과 다크 1440(브라우저)", "C7"),
+    "b-page-color": BrowserCheck("밝은 화면의 글이 흰색이 아닌 바탕에 놓임 1440(브라우저)", "html-mockup-build 밝은 화면의 바탕", WARN),
     "b-popup-offscreen": BrowserCheck("꼬리의 펼침 목록이 화면 밖으로 열림 375·1440(브라우저)", "C6, html-mockup-build 꼬리"),
     "b-menu-switch": BrowserCheck("메뉴 전환 959 햄버거 → 960 가로 메뉴(브라우저)", "C4, C6, html-mockup-build 반응형(메뉴 전환 960px)"),
     "b-img": BrowserCheck("사진 파일·크기 속성·지연 로딩 375·1440(브라우저)", "references/photos.md"),
@@ -320,6 +324,7 @@ SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, inner
   overlaps: """ + OVERLAP_JS + """,
   brokenWords: """ + WORD_BREAK_JS + """,
   faint: """ + CONTRAST_JS + """,
+  painted: """ + PAGE_COLOR_JS + """,
   swipers: document.querySelectorAll('.swiper').length,
   idle: [...document.querySelectorAll('.swiper')].filter((el) => !el.classList.contains('swiper-initialized'))
     .map((el) => el.dataset.slider || el.className.slice(0, 40)),
@@ -770,7 +775,7 @@ def to_result(key: str, outcome) -> tuple:
     if outcome is None:
         return ()
     message, details = outcome
-    return ((ERROR, key, message, tuple(details)),)
+    return ((BROWSER_CHECKS[key].level, key, message, tuple(details)),)
 
 
 def guarded(key: str, run) -> tuple:
@@ -790,11 +795,12 @@ def run_all(browser, url: str) -> list:
         found += (to_result("b-overflow", judge_overflow(survey)) + to_result("b-overlap", judge_overlap(survey))
                   + to_result("b-squeezed", judge_squeezed(survey)) + to_result("b-svg-text", judge_svg_text(survey))
                   + to_result("b-legend-grid", judge_legend_grid(survey)) + to_result("b-swiper", judge_swiper(survey))
-                  + to_result("b-word-break", judge_word_break(survey)))
+                  + to_result("b-word-break", judge_word_break(survey))
+                  + to_result("b-page-color", judge_page_color(survey[DESKTOP].get("painted"))))
         found += guarded("b-contrast", lambda: judge_contrast(survey, dark_contrast(browser, url, errors)))
     except Exception as error:  # 페이지를 열지 못하면 폭별 조사에 기대는 항목이 모두 미검증
         found += [(UNVERIFIED, key, f"페이지를 열지 못했습니다: {one_line(error)}", ())
-                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-svg-text", "b-legend-grid", "b-swiper", "b-word-break", "b-contrast")]
+                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-svg-text", "b-legend-grid", "b-swiper", "b-word-break", "b-page-color", "b-contrast")]
     for key, check in (("b-header", check_header), ("b-mega", check_mega), ("b-drawer", check_drawer),
                        ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups),
                        ("b-menu-switch", check_menu_switch), ("b-img", check_images)):

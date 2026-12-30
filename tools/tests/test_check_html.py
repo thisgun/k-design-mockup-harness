@@ -639,8 +639,8 @@ def test_main_passes_the_engine_and_names_it_in_the_browser_line(monkeypatch, ca
     webkit = capsys.readouterr().out
 
     assert asked == ["chromium", "webkit"]
-    assert "브라우저 검사: 실행함(17항목" in plain
-    assert "브라우저 검사(webkit): 실행함(17항목" in webkit
+    assert "브라우저 검사: 실행함(18항목" in plain
+    assert "브라우저 검사(webkit): 실행함(18항목" in webkit
 
 
 def test_engine_without_browser_is_refused_because_nothing_would_be_opened(capsys):
@@ -769,6 +769,7 @@ def test_real_browser_catches_broken_copy(tmp_path):
         ("if (event.target === dialog || event.target.closest('[data-close], a')) dialog.close();", ""),
         ("if (!hasAutoplay) { button.hidden = true; return; }", ""),
         ("root.dataset.theme = next;", ""),
+        ("--c-bg: #ffffff", "--c-bg: #fbf6ec"),
         ('<footer class="footer"', '<div style="width: 1600px; height: 4px"></div>'
                                    '<div style="width: 40px"><p>좁은 칸에 갇혀 한 글자씩 줄이 바뀌는 긴 설명 문장입니다</p></div>'
                                    '<div><p style="width: 200px; height: 40px; margin-bottom: -30px; background: #c00"></p>'
@@ -796,7 +797,7 @@ def test_real_browser_catches_broken_copy(tmp_path):
     broken = tmp_path / "broken.html"
     broken.write_text(text, encoding="utf-8")
     results = cb.run_browser_checks(broken)
-    assert {r[1] for r in results if r[0] == cb.ERROR} == set(cb.BROWSER_CHECKS)
+    assert {r[1] for r in results if r[0] in (cb.ERROR, cb.WARN)} == set(cb.BROWSER_CHECKS)
 
 
 @needs_browser
