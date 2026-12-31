@@ -639,8 +639,8 @@ def test_main_passes_the_engine_and_names_it_in_the_browser_line(monkeypatch, ca
     webkit = capsys.readouterr().out
 
     assert asked == ["chromium", "webkit"]
-    assert "브라우저 검사: 실행함(18항목" in plain
-    assert "브라우저 검사(webkit): 실행함(18항목" in webkit
+    assert "브라우저 검사: 실행함(19항목" in plain
+    assert "브라우저 검사(webkit): 실행함(19항목" in webkit
 
 
 def test_engine_without_browser_is_refused_because_nothing_would_be_opened(capsys):
@@ -791,6 +791,9 @@ def test_real_browser_catches_broken_copy(tmp_path):
                                    # 파일 이름이 틀린 사진(사진)
                                    '<img src="img/no-such-photo.jpg" alt="" loading="lazy" width="60" height="60">'),
     ]
+    # 이름이 길어지면 화면 밖으로 나가는 목록(긴 이름)
+    swaps.append(("</main>", '<ul style="display: flex">' + ''.join(f'<li><h3 style="white-space: nowrap">{name}</h3><p>12,000원</p><a href="#">담기</a></li>' for name in ("도마", "행주", "물병"))
+                  + "</ul></main>"))
     text = load("good.html")
     for old, new in swaps:
         text = text.replace(old, new)

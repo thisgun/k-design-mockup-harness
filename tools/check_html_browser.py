@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from check_html_long_text import LONG_TEXT_JS, NAME_LINES, WORDS, judge_long_text
 from check_html_page_color import PAGE_COLOR_JS, judge_page_color
 
 ERROR, WARN, UNVERIFIED = "오류", "주의", "미검증"
@@ -54,6 +55,7 @@ BROWSER_CHECKS = {
     "b-word-break": BrowserCheck("낱말 하나가 두 줄로 끊김 375·960·1024·1100·1440(브라우저)", "C6, korean-typography 1절"),
     "b-contrast": BrowserCheck("글자와 바탕의 대비 4.5(큰 글자 3) 미만, 라이트 다섯 폭과 다크 1440(브라우저)", "C7"),
     "b-page-color": BrowserCheck("밝은 화면의 글이 흰색이 아닌 바탕에 놓임 1440(브라우저)", "html-mockup-build 밝은 화면의 바탕", WARN),
+    "b-long-text": BrowserCheck("이름이 길어지면 어긋나는 화면 320·375·960·1024·1100·1440(브라우저)", "C6, html-mockup-build 긴 이름"),
     "b-popup-offscreen": BrowserCheck("꼬리의 펼침 목록이 화면 밖으로 열림 375·1440(브라우저)", "C6, html-mockup-build 꼬리"),
     "b-menu-switch": BrowserCheck("메뉴 전환 959 햄버거 → 960 가로 메뉴(브라우저)", "C4, C6, html-mockup-build 반응형(메뉴 전환 960px)"),
     "b-img": BrowserCheck("사진 파일·크기 속성·지연 로딩 375·1440(브라우저)", "references/photos.md"),
@@ -317,6 +319,13 @@ CUT_JS = """(() => {
 WIDTH_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
   cut: """ + CUT_JS + """ })"""
 
+# 이름을 긴 글로 바꾸기 전과 뒤에 재는 것. 색과 글자 크기는 글이 길어져도 같으므로 뺀다
+LONG_MEASURE_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
+  cut: """ + CUT_JS + """,
+  squeezed: """ + SQUEEZED_JS + """,
+  overlaps: """ + OVERLAP_JS + """,
+  brokenWords: """ + WORD_BREAK_JS + """ })"""
+
 SURVEY_JS = """() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
   squeezed: """ + SQUEEZED_JS + """,
   svgText: """ + SVG_TEXT_JS + """,
@@ -515,14 +524,22 @@ def group_by_width(pairs) -> list:
     return [f"{text} ({'·'.join(str(w) for w in sorted(ws))}px)" for text, ws in widths.items()]
 
 
+def long_text(page, measure: str) -> dict:
+    """열려 있는 화면의 이름을 긴 글로 바꿔 잰 결과. 이 측정이 죽어도 같은 화면에서 잰 다른 항목은 살린다."""
+    try:
+        return page.evaluate(f"([words, lines]) => ({LONG_TEXT_JS})({measure}, words, lines)", [WORDS, NAME_LINES])
+    except Exception as error:  # 화면 스크립트와 부딪히는 이유는 여러 가지라 넓게 잡고 미검증으로 돌린다
+        return {"failed": one_line(error)}
+
+
 def survey_widths(browser, url: str, errors: list) -> dict:
     results = {}
     for width in OVERFLOW_ONLY_WIDTHS:
         with opened(browser, url, width, errors) as page:
-            results[width] = page.evaluate(WIDTH_JS)
+            results[width] = {**page.evaluate(WIDTH_JS), "long": long_text(page, WIDTH_JS)}
     for width in WIDTHS:
         with opened(browser, url, width, errors) as page:
-            results[width] = page.evaluate(SURVEY_JS)
+            results[width] = {**page.evaluate(SURVEY_JS), "long": long_text(page, LONG_MEASURE_JS)}
     return results
 
 
@@ -581,6 +598,14 @@ def judge_contrast(survey: dict, dark: list):
     if not found:
         return None
     return f"글자와 바탕의 대비가 모자란 곳이 {len(found)}곳 있습니다(기준 4.5, 큰 글자 3. 회색 면 위의 강조색 글자를 확인).", found
+
+
+def judge_long(survey: dict):
+    failed = next((r["long"]["failed"] for r in survey.values() if "failed" in r.get("long", {})), None)
+    found = judge_long_text(group_by_width((w, text) for w, r in survey.items() for text in r.get("long", {}).get("problems", [])))
+    if failed and not found:
+        raise Unverifiable(f"이름을 긴 글로 바꿔 재지 못했습니다: {failed}")
+    return found
 
 
 def judge_popups(results: dict):
@@ -797,10 +822,11 @@ def run_all(browser, url: str) -> list:
                   + to_result("b-legend-grid", judge_legend_grid(survey)) + to_result("b-swiper", judge_swiper(survey))
                   + to_result("b-word-break", judge_word_break(survey))
                   + to_result("b-page-color", judge_page_color(survey[DESKTOP].get("painted"))))
+        found += guarded("b-long-text", lambda: judge_long(survey))
         found += guarded("b-contrast", lambda: judge_contrast(survey, dark_contrast(browser, url, errors)))
     except Exception as error:  # 페이지를 열지 못하면 폭별 조사에 기대는 항목이 모두 미검증
         found += [(UNVERIFIED, key, f"페이지를 열지 못했습니다: {one_line(error)}", ())
-                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-svg-text", "b-legend-grid", "b-swiper", "b-word-break", "b-page-color", "b-contrast")]
+                  for key in ("b-overflow", "b-overlap", "b-squeezed", "b-svg-text", "b-legend-grid", "b-swiper", "b-word-break", "b-page-color", "b-long-text", "b-contrast")]
     for key, check in (("b-header", check_header), ("b-mega", check_mega), ("b-drawer", check_drawer),
                        ("b-reduced", check_reduced), ("b-dark", check_dark), ("b-popup-offscreen", check_popups),
                        ("b-menu-switch", check_menu_switch), ("b-img", check_images)):
