@@ -217,7 +217,7 @@ def test_labeled_form_controls_pass():
         '<input type="text" aria-label="검색">',
         '<input type="hidden" name="t">',
         '<input type="submit" value="보내기">',
-        '<select aria-labelledby="x"><option>가</option></select>',
+        '<h3 id="x">크기</h3><select aria-labelledby="x"><option>가</option></select>',
         '<textarea title="문의"></textarea>',
     ):
         assert "form-label" not in keys(static(with_body(snippet)), ch.ERROR), snippet

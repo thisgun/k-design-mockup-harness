@@ -39,6 +39,7 @@ def make_source(root: Path) -> Path:
     write(skills / "design-qa" / "SKILL.md", FRONTMATTER.format(name="design-qa") + "검색 범위: `.claude/`, `README.md`\n")
     write(skills / "mockup-orchestrator" / "SKILL.md", FRONTMATTER.format(name="mockup-orchestrator") + "# 오케스트레이터\n")
     write(root / ".claude" / "agents" / "html-builder.md", "---\nname: html-builder\n---\n제작자\n")
+    write(root / "LICENSE", "MIT License\n\nCopyright (c) 하네스\n")
     write(root / "references" / "README.md", "카드 모음\n")
     write(root / "references" / "patterns" / "card.md", "---\n업종: 테스트\n---\n카드\n")
     write(root / "references" / "local.md", "비공개 대응표\n")
@@ -325,3 +326,30 @@ def test_real_repo_export_leaves_no_skill_path_in_skills(tmp_path: Path) -> None
         text = (tmp_path / "out" / ".agents/skills" / name / "SKILL.md").read_text(encoding="utf-8")
         assert ".claude/skills/" not in text, name
     assert report.rewrites >= 1
+
+
+# --- 라이선스 -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("force", [False, True])
+def test_the_harness_license_travels_with_the_files_and_the_projects_own_stays(source: Path, target: Path, force: bool) -> None:
+    write(target / "LICENSE", "대상 프로젝트의 라이선스\n")
+
+    run(source, target, force=force)
+
+    assert (target / "HARNESS-LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    assert (target / "LICENSE").read_text(encoding="utf-8") == "대상 프로젝트의 라이선스\n"
+    assert "HARNESS-LICENSE" in (target / "AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_nothing_is_exported_without_a_license_to_send_along(source: Path, target: Path) -> None:
+    (source / "LICENSE").unlink()
+
+    with pytest.raises(ex.ExportError, match="라이선스"):
+        run(source, target)
+    assert not target.exists()
+
+
+def test_real_repo_export_carries_the_mit_text(tmp_path: Path) -> None:
+    ex.export(ex.Options(target=tmp_path / "out"))
+
+    assert "Permission is hereby granted" in (tmp_path / "out" / "HARNESS-LICENSE").read_text(encoding="utf-8")

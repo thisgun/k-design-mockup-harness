@@ -33,6 +33,7 @@ python tools/export_skills.py <대상 폴더> [--layout agents|claude] [--dry-ru
    - `references/`: `raw/`, `local.md` 제외(올리지 않는 원본·로컬 대응표)
    - `tools/`: `tests/`, `__pycache__` 제외. 이 도구 자신(`export_skills.py`, `EXPORT.md`)도 제외(원본 하네스 관리용이라 대상에는 필요 없다)
    - `evals/`: `results/` 제외(실행 결과)
+   - `HARNESS-LICENSE`: 이 하네스의 MIT 라이선스 글. 대상 프로젝트의 `LICENSE`는 건드리지 않는다. MIT는 복사본에 이 글을 함께 두라고 하므로 지우지 않는다
 3. 대상에 이미 있는 파일은 `--force` 없이 덮어쓰지 않고 건너뛴 목록을 출력한다.
 4. 대상 루트에 `AGENTS.md`가 없을 때만 짧은 안내 파일을 만든다(진입 스킬 경로, 참고 문서 경로, 검사 도구 사용법). 이미 있으면 그대로 두고, 진입 스킬 경로를 직접 추가하라고 안내한다.
 5. 마지막 줄에 요약을 출력한다: `복사 N개, 건너뜀 N개, 경로 재작성 N곳, 경고 N줄 (대상: ...)`.

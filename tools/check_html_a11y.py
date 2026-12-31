@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import re
+from html.parser import HTMLParser
 from typing import Iterable, Mapping, Protocol
 
 
@@ -24,18 +25,24 @@ _BLOCKS = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 _ATTR = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
-_CONTROL = re.compile(r"<(input|select|textarea)\b([^>]*)>", re.IGNORECASE)
-_LABEL = re.compile(r"<label\b([^>]*)>(.*?)</label>", re.IGNORECASE | re.DOTALL)
-_NAMED = re.compile(r"<(button|a)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
-_TAG = re.compile(r"<[^>]+>")
-_FORM = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.IGNORECASE | re.DOTALL)
+# 태그 안쪽. 따옴표 안의 > 는 태그의 끝이 아니다. 따옴표는 = 바로 뒤에서만 값을 연다(title=Kim's 의 ' 는 그냥 글자다)
+_INSIDE = r"""((?:=\s*(?:"[^"]*"|'[^']*')|=(?!\s*["'])|[^<>=])*)"""
+_CONTROL = re.compile(rf"<(input|select|textarea)\b{_INSIDE}>", re.IGNORECASE)
+_LABEL = re.compile(rf"<label\b{_INSIDE}>(.*?)</label>", re.IGNORECASE | re.DOTALL)
+_NAMED = re.compile(rf"<(button|a)\b{_INSIDE}>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+_TAG = re.compile(rf"</?[a-z!]{_INSIDE}>", re.IGNORECASE)
+_IMG = re.compile(rf"<img\b{_INSIDE}>", re.IGNORECASE)
+_FORM = re.compile(rf"<form\b{_INSIDE}>(.*?)</form>", re.IGNORECASE | re.DOTALL)
 _PERSONAL_FIELD = re.compile(
     r"(?:(?:user|customer|cust|contact|guest|applicant)[-_]?)?(?:name|phone|tel|mobile|email|이름|연락처|휴대폰|전화)", re.IGNORECASE)
-_START_TAG = re.compile(r"<(\w+)\b([^>]*)>")
+_START_TAG = re.compile(rf"<(\w+)\b{_INSIDE}>")
 _CONSENT_WORD = "동의"
 _CONSENT_REACH = 60
 _SKIP_WORDS = re.compile(r"skip|바로가기|건너뛰기|본문으로", re.IGNORECASE)
-_NAME_ATTRS = ("aria-label", "aria-labelledby", "title")
+_NAME_ATTRS = ("aria-label", "title")
+_BUTTON_TYPES = frozenset({"button", "submit", "reset"})
+_CONTROL_TAGS = frozenset({"input", "select", "textarea"})
+_VOID_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"})
 _NON_LABELED_INPUT_TYPES = frozenset({"hidden", "submit", "button", "reset", "image"})
 _NON_TEXT_INPUT_TYPES = _NON_LABELED_INPUT_TYPES | {"checkbox", "radio", "search", "file", "range", "color"}
 
@@ -57,52 +64,100 @@ def _line_of(text: str, position: int) -> int:
     return text.count("\n", 0, position) + 1
 
 
-def _has_name_attr(attrs: Mapping[str, str]) -> bool:
-    return any(attrs.get(key, "").strip() for key in _NAME_ATTRS)
+class _NameReader(HTMLParser):
+    """id 마다 그 요소의 이름이 되는 글과, 폼 입력마다 감싼 label 을 모은다.
+
+    이름이 되는 글은 안쪽 글자와 img 의 alt, aria-label, title, 단추 input 의 value 다. select 의 선택지와 textarea 의 내용은 값이지 이름이 아니라 뺀다.
+    """
+
+    def __init__(self, text: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.controls: list[tuple[int, str, dict[str, str], list]] = []  # (줄, 태그, 속성, 감싼 label 들의 글)
+        self.names: dict[str, list[str]] = {}
+        self.labels: list[tuple[str, list[str]]] = []  # (for, 글)
+        self._open: list[tuple[str, list[list[str]], bool]] = []  # (태그, 글을 모을 곳, label 인가)
+        self.feed(mask_blocks(text))
+        self.close()
+
+    def handle_starttag(self, tag: str, raw: list) -> None:
+        attrs = {name.lower(): value or "" for name, value in raw}
+        if tag in _CONTROL_TAGS:
+            wraps = [sink for _, sinks, is_label in self._open if is_label for sink in sinks[-1:]]
+            self.controls.append((self.getpos()[0], tag, attrs, wraps))
+        sinks: list[list[str]] = []
+        if attrs.get("id"):
+            sinks.append(self.names.setdefault(attrs["id"], []))
+        if tag == "label":
+            sinks.append([])
+            self.labels.append((attrs.get("for", ""), sinks[-1]))
+        if tag not in _VOID_TAGS:
+            self._open.append((tag, sinks, tag == "label"))
+        own = attrs.get("aria-label", "") or attrs.get("title", "") or (attrs.get("alt", "") if tag == "img" else "")
+        if tag == "input" and attrs.get("type", "").lower() in _BUTTON_TYPES:
+            own = own or attrs.get("value", "")
+        self._add(own, sinks if tag in _VOID_TAGS else [])
+
+    def handle_startendtag(self, tag: str, attrs: list) -> None:
+        self.handle_starttag(tag, attrs)  # HTML 에서 끝의 / 는 뜻이 없다. SVG 의 빈 요소는 아래 handle_endtag 가 함께 닫는다
+
+    def handle_endtag(self, tag: str) -> None:
+        for at in range(len(self._open) - 1, -1, -1):
+            if self._open[at][0] == tag:
+                del self._open[at:]
+                return
+
+    def handle_data(self, data: str) -> None:
+        self._add(data, [])
+
+    def _add(self, text: str, more: list) -> None:
+        if not text.strip() or any(tag in ("select", "textarea") for tag, _, _ in self._open):
+            return
+        for sink in [*(sink for _, sinks, _ in self._open for sink in sinks), *more]:
+            sink.append(text)
+
+    def is_named(self, attrs: Mapping[str, str]) -> bool:
+        """aria-label·title 이 있거나, aria-labelledby 가 가리키는 요소 가운데 하나라도 글이 있는가."""
+        return any(attrs.get(key, "").strip() for key in _NAME_ATTRS) or any(
+            self.names.get(target) for target in attrs.get("aria-labelledby", "").split())
 
 
 def form_label_problems(text: str) -> list[str]:
     """레이블이 없는 input·select·textarea를 찾는다.
 
-    통과 조건: aria-label·aria-labelledby·title, id를 가리키는 label for, label 안에 들어 있음.
-    hidden·submit·button·reset·image 형식의 input은 제외한다.
+    통과 조건: aria-label·title, 글이 있는 요소를 가리키는 aria-labelledby, id를 가리키는 label for, label 안에 들어 있음.
+    label은 글이 있어야 한다. hidden·submit·button·reset·image 형식의 input은 제외한다.
     """
-    masked = mask_blocks(text)
-    labels = list(_LABEL.finditer(masked))
-    label_targets = {parse_attrs(label.group(1)).get("for", "") for label in labels} - {""}
-    label_spans = [(label.start(2), label.end(2)) for label in labels]
+    page = _NameReader(text)
+    label_targets = {target for target, words in page.labels if target and words}
     problems: list[str] = []
-    for control in _CONTROL.finditer(masked):
-        kind = control.group(1).lower()
-        attrs = parse_attrs(control.group(2))
+    for line, kind, attrs, wraps in page.controls:
         if kind == "input" and attrs.get("type", "text").lower() in _NON_LABELED_INPUT_TYPES:
             continue
-        if _has_name_attr(attrs) or attrs.get("id", "") in label_targets - {""}:
+        if page.is_named(attrs) or attrs.get("id", "") in label_targets or any(wraps):
             continue
-        if any(start <= control.start() < end for start, end in label_spans):
-            continue
-        problems.append(f"{_line_of(masked, control.start())}행 <{kind}>")
+        problems.append(f"{line}행 <{kind}>")
     return problems
 
 
 def icon_name_problems(text: str) -> list[str]:
     """보이는 글자도 접근 가능한 이름도 없는 버튼·링크(아이콘만 있는 것)를 찾는다.
 
-    통과 조건: 안쪽 글자(숨김 처리된 sr-only 글자 포함), aria-label·aria-labelledby·title,
+    통과 조건: 안쪽 글자(숨김 처리된 sr-only 글자 포함), aria-label·title, 글이 있는 요소를 가리키는 aria-labelledby,
     안쪽 img의 alt. href가 없는 a(앵커 표식)는 제외한다.
     """
     masked = mask_blocks(text)
+    page = _NameReader(text)
     problems: list[str] = []
     for match in _NAMED.finditer(masked):
         tag, raw, inner = match.group(1).lower(), match.group(2), match.group(3)
         attrs = parse_attrs(raw)
         if tag == "a" and "href" not in attrs:
             continue
-        if _has_name_attr(attrs) or attrs.get("aria-hidden", "") == "true":
+        if page.is_named(attrs) or attrs.get("aria-hidden", "") == "true":
             continue
         if html.unescape(_TAG.sub("", inner)).strip():
             continue
-        if re.search(r"""<img\b[^>]*\balt\s*=\s*["'][^"']+["']""", inner, re.IGNORECASE):
+        if any(parse_attrs(image).get("alt", "").strip() for image in _IMG.findall(inner)):
             continue
         problems.append(f"{_line_of(masked, match.start())}행 <{tag}>")
     return problems
@@ -113,7 +168,7 @@ def skip_link_problems(text: str, tags: Iterable[TagLike]) -> list[str]:
     masked = mask_blocks(text)
     ids = {tag.attrs.get("id", "") for tag in tags} - {""}
     targets: list[str] = []
-    for match in re.finditer(r"<a\b([^>]*)>(.*?)</a>", masked, re.IGNORECASE | re.DOTALL):
+    for match in re.finditer(rf"<a\b{_INSIDE}>(.*?)</a>", masked, re.IGNORECASE | re.DOTALL):
         attrs = parse_attrs(match.group(1))
         href = attrs.get("href", "")
         if not href.startswith("#") or len(href) < 2:

@@ -22,6 +22,9 @@ CLAUDE_ONLY_SKILL = "mockup-orchestrator"
 LAYOUT_SKILL_DIRS = {"agents": ".agents/skills/", "claude": ".claude/skills/"}
 
 # 지원 폴더별 맨 위 단계에서 빼는 이름. 어느 깊이든 빼는 이름은 ALWAYS_EXCLUDED.
+# 하네스의 라이선스 글. MIT 는 복사본에 이 글을 함께 두라고 한다. 대상 프로젝트의 LICENSE 와 섞이지 않게 다른 이름으로 둔다
+LICENSE_SOURCE = "LICENSE"
+LICENSE_TARGET = "HARNESS-LICENSE"
 SUPPORT_DIRS = {
     "references": frozenset({"raw", "local.md"}),
     "tools": frozenset({"__pycache__", "tests", "export_skills.py", "EXPORT.md"}),
@@ -146,6 +149,7 @@ def plan(options: Options) -> list[Action]:
     if options.layout == "claude" and options.include_orchestrator:
         for path, rel in walk_files(options.source / ".claude" / "agents"):
             pairs.append((path, f".claude/agents/{rel}"))
+    pairs.append((options.source / LICENSE_SOURCE, LICENSE_TARGET))
     for folder, top_excluded in SUPPORT_DIRS.items():
         root = options.source / folder
         if root.is_dir():
@@ -164,6 +168,8 @@ def validate(options: Options) -> None:
     for name in selected_skills(options):
         if not (options.source / SOURCE_SKILLS / name / "SKILL.md").is_file():
             raise ExportError(f"원본에 스킬이 없습니다: {name} (찾은 곳: {SOURCE_SKILLS}{name}/SKILL.md)")
+    if not (options.source / LICENSE_SOURCE).is_file():
+        raise ExportError(f"원본에 라이선스 글이 없습니다: {LICENSE_SOURCE}")
 
 
 # --- 실행 ---------------------------------------------------------------------------
@@ -212,6 +218,7 @@ def agents_md_text(skills_dir: str) -> str:
         "- 참고 문서: `references/patterns/`(패턴 카드), `references/industries.md`, "
         "`references/principles.md`, `references/writing.md`.",
         "- 평가 프롬프트: `evals/prompts.md`.",
+        f"- 복사해 온 하네스 파일의 라이선스: `{LICENSE_TARGET}`(MIT). 지우지 않는다.",
         "- 결과 검사: `python tools/check_html.py <파일.html> --browser` "
         "(오류 0개까지 고친다. `--browser`는 Playwright가 있어야 한다. 자세한 내용은 `tools/README.md`).",
         "",

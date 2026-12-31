@@ -42,7 +42,7 @@ python tools/check_html.py index.html --browser --engine webkit    # 사파리 �
 | 업종 관행 | `references/industries.md` | 쇼핑몰·병원·세무·교회·공공·행사 등 필수·선택·금지 섹션 |
 | 문구·타이포·원칙 | `references/writing.md`, `korean-typography.md`, `principles.md`, `ai-tells.md` | 업종별 말투, 한글 글자 규칙, 사람 관점 원칙, AI 기본값 패턴 번호 목록 |
 | 검사 도구 | `tools/check_html.py` | 시안을 오류·주의·미검증으로 판정(단일 파일과, CSS·JS를 `assets/`로 나눈 정밀 모드 시안. 정적 검사와 `--browser` 브라우저 검사). `tools/README.md` 참고 |
-| 평가 | `evals/` | 시나리오 5개와 채점 기준, 채점 실행기 `run_eval.py`. `evals/README.md` 참고 |
+| 평가 | `evals/` | 시나리오 7개와 채점 기준, 채점 실행기 `run_eval.py`. `evals/README.md` 참고 |
 | 내보내기 | `tools/export_skills.py` | 다른 도구의 스킬 폴더로 경로를 바꿔 복사. `tools/EXPORT.md` 참고 |
 
 ## 여러 LLM 비교하기
@@ -50,7 +50,7 @@ python tools/check_html.py index.html --browser --engine webkit    # 사파리 �
 같은 프롬프트를 여러 모델에 주고, 결과 HTML을 같은 기준으로 채점합니다.
 
 ```bash
-# 1) 시나리오 프롬프트: evals/scenarios/<id>/prompt.md  (쇼핑몰, 치과, 세무, 식물원, 음악회)
+# 1) 시나리오 프롬프트: evals/scenarios/<id>/prompt.md  (쇼핑몰, 치과, 세무, 식물원, 음악회, 운동 시설, 사진을 받은 원두 가게)
 # 2) 모델이 만든 결과를 파일로 저장한 뒤 채점
 python evals/run_eval.py p03-dental result-a.html result-b.html result-c.html --browser
 ```
@@ -65,7 +65,7 @@ python evals/run_eval.py p03-dental result-a.html result-b.html result-c.html --
 
 - **서브에이전트가 없는 도구**에서는 분석·검수 루프(`mockup-orchestrator`)를 쓸 수 없고 `html-from-prompt` 한 번 생성만 됩니다.
 - **브라우저 검사**는 Playwright와 인터넷(Swiper CDN)이 필요합니다. 없으면 해당 항목은 오류가 아니라 "미검증"으로 셉니다.
-- 검사 도구는 숨김 처리로 문제를 가리는 경우(`display: none` 등), 글자 대비, 실제 드래그·터치, 메가메뉴 키보드 조작을 보지 못합니다.
+- 검사 도구는 숨김 처리로 문제를 가리는 경우(`display: none` 등), 그림·그라데이션 위 글자의 대비(칠한 바탕 위의 글자는 `--browser`로 잽니다), 실제 드래그·터치, 메가메뉴 키보드 조작을 보지 못합니다.
 - 패턴 카드의 값은 대부분 스타일 코드와 문서에서 읽은 **추정**이고, 렌더 화면에서 잰 **측정**값은 일부입니다(카드마다 근거를 적었습니다).
 - **정밀 모드**의 분석·검수는 브라우저를 조작하는 MCP 도구(예: Chrome DevTools MCP)가 있을 때 가장 정확합니다. 특정 플러그인에 묶여 있지 않고 설치된 브라우저 도구를 그대로 씁니다. 없으면 Playwright 명령줄 캡처로 대신하고, 조작이 필요한 항목은 "미검증"으로 남습니다.
 - 각 에이전트 파일의 `tools`·`disallowedTools`는 Claude Code 기준 도구 이름입니다. 다른 환경에서는 그 환경의 도구 이름으로 바꿔야 합니다.
@@ -75,7 +75,7 @@ python evals/run_eval.py p03-dental result-a.html result-b.html result-c.html --
 - 레퍼런스는 이 저장소에 포함되지 않습니다. 작업마다 사용자가 직접 지정합니다.
 - 레퍼런스의 도메인, 상표, 로고, 사진, 실제 문구는 시안 코드와 하네스 파일에 쓰지 않습니다. 구조·비율·간격·동작 같은 아이디어 수준만 참고합니다.
 - 분석 결과와 스크린샷이 쌓이는 `_workspace/`와 생성 시안(`index.html`, `assets/`)은 `.gitignore`로 제외됩니다.
-- `references/patterns/`의 카드는 작성자가 직접 만든 시안에서 구조·값·규칙만 뽑아 상호·문구·사진·주소를 지운 것입니다. 이미지와 시안 코드는 이 저장소에 없습니다.
+- `references/patterns/`의 카드는 작성자가 직접 만든 시안에서 구조·값·규칙만 뽑아 상호·문구·사진·주소를 지운 것입니다. 그 시안의 이미지와 코드는 이 저장소에 없습니다. 평가 시나리오 하나(`evals/scenarios/p17-roastery-photos/materials/`)에는 재료로 주는 사진이 들어 있습니다.
 - 생성되는 시안이 쓰는 외부 라이브러리는 Swiper(MIT) 하나입니다. 글꼴 CDN 등 외부 리소스는 각자의 라이선스를 확인하세요.
 - 병원·세무·공공 같은 업종 문서의 금지 표현과 법적 주의는 일반 정보이며 **법률 자문이 아닙니다.** 실제 서비스에 쓰기 전에 해당 업종의 광고·표시 규정을 직접 확인하세요.
 

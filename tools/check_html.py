@@ -248,10 +248,13 @@ def check_lang(doc: Document) -> list:
     return finding("lang", f'<html lang="ko">가 없습니다(지금: {lang or "없음"}).')
 
 
+VIEWPORT_SETTING = re.compile(r"([\w-]+)\s*=\s*([^\s,;]+)")
+
+
 def check_viewport(doc: Document) -> list:
     for tag in doc.tags_named("meta"):
-        content = re.sub(r"\s+", "", tag.attrs.get("content", "").lower())
-        if tag.attrs.get("name", "").lower() == "viewport" and "width=device-width" in content:
+        settings = dict(VIEWPORT_SETTING.findall(tag.attrs.get("content", "").lower()))
+        if tag.attrs.get("name", "").lower() == "viewport" and settings.get("width") == "device-width":
             return []
     return finding("viewport", '<meta name="viewport" content="width=device-width, ...">가 없습니다.')
 

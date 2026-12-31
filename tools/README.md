@@ -56,7 +56,7 @@ python tools/check_html.py <파일.html> [--browser [--engine chromium|webkit|fi
 | key | 판정 | 근거 |
 |---|---|---|
 | `lang` | `<html lang="ko">`(또는 `ko-*`)가 없음 | FP(한국어 시안), MB 접근성 |
-| `viewport` | `<meta name="viewport">`에 `width=device-width`가 없음 | MB 반응형, C6 |
+| `viewport` | `<meta name="viewport">`에 `width=device-width`가 없음(`x-width`처럼 이름이 다른 것은 세지 않음) | MB 반응형, C6 |
 | `external` | `link`·`script`·`img`·`source`·`iframe`(+`video`·`audio`·`embed`·`object`·`track`·SVG `image`·`use`)의 `src`/`href`/`srcset`/`poster`/`data`와 CSS `url()`·`@import`가 http(s) 또는 `//`인데 허용 목록 밖. 허용: `https://cdn.jsdelivr.net/npm/swiper@12.2.0/…`의 `.css`·`.js`, `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@…`의 `.css`(쿼리·`..`·다른 호스트·http 불가). `a href`는 제외 | C1, FP 글꼴·Swiper 줄, MB 접근성·성능 |
 | `swiper-sri` | Swiper `link`/`script`에 `integrity`·`crossorigin`이 없거나, 12.2.0인데 해시가 FP에 적힌 값과 다름(틀린 해시는 브라우저가 Swiper를 막는다) | FP Swiper 줄 |
 | `css-mode` | 스크립트(주석 제외)에 `cssMode:`가 `false` 아닌 값 | C5, MB 슬라이더 옵션 원칙 |
@@ -82,7 +82,7 @@ python tools/check_html.py <파일.html> [--browser [--engine chromium|webkit|fi
 | `inner-html` | `innerHTML`·`outerHTML`·`insertAdjacentHTML` | 사용자 보안 규칙(XSS) |
 | `console-log` | `console.log(` | 사용자 코드 리뷰 규칙 |
 | `img-alt` | `alt` 속성 없는 `<img>`(마크업과 스크립트 문자열) | MB 접근성 |
-| `form-label`(오류) | 레이블이 없는 `input`·`select`·`textarea`. 통과 조건은 `aria-label`·`aria-labelledby`·`title`, `label for`, `label` 안에 들어 있음. `hidden`·`submit`·`button`·`reset`·`image` 형식은 제외 | MB 접근성(웹 접근성 3.3.2) |
+| `form-label`(오류) | 레이블이 없는 `input`·`select`·`textarea`. 통과 조건은 `aria-label`·`title`, 글이 있는 요소를 가리키는 `aria-labelledby`, 글이 있는 `label`의 `for`나 그 안에 들어 있음. `hidden`·`submit`·`button`·`reset`·`image` 형식은 제외 | MB 접근성(웹 접근성 3.3.2) |
 | `icon-name`(오류) | 보이는 글자도 접근 가능한 이름도 없는 `button`·`a[href]`(아이콘만 있는 것). 안쪽 글자(`sr-only` 포함), `aria-label` 계열, 안쪽 `img`의 `alt`가 있으면 통과 | MB 접근성(웹 접근성 4.1.2) |
 | `form-consent` | 개인정보를 받는 `<form>`(`input type="email"`·`tel`, 또는 text 계열 입력의 `name`·`id`가 name·phone·tel·mobile·email·이름·연락처·휴대폰·전화로 시작, 앞에 user·customer·cust·contact·guest·applicant와 `-`·`_`가 붙어도 됨)에 `required` 입력(체크박스 아닌 것)이나 필수(`required`) 동의 체크박스가 없음. 동의 레이블은 체크박스를 감싼 `label`, `label for`, 바로 뒤 60자 글자 가운데 하나에 「동의」가 있으면 인정한다. 검색 폼처럼 개인정보를 받지 않는 폼, 비밀번호 입력이 있고 다른 글자 입력(text·email·tel 등, hidden·checkbox 제외)이 하나뿐인 로그인 폼은 보지 않는다. 필드 이름이 `nm` 같은 약어이면 개인정보 폼으로 알아보지 못한다 | FP 폼, IND 공통 |
 | `tabpanel-empty` | `role="tabpanel"`인 요소 안에 글자도 자식 요소도 없음(공백·주석만 있는 것 포함). 닫는 태그가 없거나 스크립트·`<template>` 안의 것은 보지 않는다. 첫 화면이 비는 것(`data-section="hero"`에 글자 없음)과 JS를 끈 렌더 검사는 하지 않는다 | FP 첫 화면·탭 패널 내용은 HTML에 둔다 |
